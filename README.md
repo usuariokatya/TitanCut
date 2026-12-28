@@ -10,6 +10,8 @@ Todo se procesa en tu PC: no se sube ningún vídeo, no hay cuentas y no hay cuo
 
 ![El editor](docs/editor.jpg)
 
+![La pantalla de inicio](docs/inicio.jpg)
+
 ## Qué hace
 
 - **Corta los silencios** y se queda con la última toma cuando repites una frase.
@@ -31,6 +33,10 @@ Todo se procesa en tu PC: no se sube ningún vídeo, no hay cuentas y no hay cuo
 ### Animaciones 3D
 
 ![Las animaciones 3D de TitanCut](docs/animaciones.jpg)
+
+Las eliges en esta ventana: escena, texto y color.
+
+![La ventana Animación 3D](docs/ventana_animacion.jpg)
 
 Todas salen de un vídeo de mi canal, montado con Claude y Blender, y ahora están en un botón. Funcionan en horizontal y en vertical, con tu texto y tu color. Cada una tarda alrededor de un minuto en un PC con tarjeta gráfica, y puedes seguir editando mientras tanto.
 

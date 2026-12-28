@@ -12,6 +12,8 @@ Everything runs on your computer: no uploads, no accounts, no subscription.
 
 ![The editor](docs/editor.jpg)
 
+![The home screen](docs/inicio.jpg)
+
 ## Features
 
 - **Silence remover** that also keeps only the last take when you repeat a sentence.
@@ -28,6 +30,10 @@ Everything runs on your computer: no uploads, no accounts, no subscription.
 | ![Captions](docs/ejemplo_subtitulos.jpg) | ![3D title](docs/ejemplo_rotulo.jpg) |
 
 ![TitanCut's 3D animations](docs/animaciones.jpg)
+
+You choose them in this window: scene, text and colour.
+
+![The 3D animation window](docs/ventana_animacion.jpg)
 
 Each animation takes about a minute on a computer with a graphics card, and you can keep editing meanwhile.
 
