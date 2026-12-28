@@ -2,7 +2,9 @@
 
 # TitanCut
 
-**Programa de escritorio gratis para Windows que hace la parte aburrida de editar.** Sirve para shorts y para vídeos horizontales. Le das tus grabaciones y te devuelve el vídeo cortado, con subtítulos, zooms, música y efectos. Después lo rematas tú en una línea de tiempo normal.
+**Español** · [English](README.en.md)
+
+**Programa de escritorio gratis para Windows y Mac que hace la parte aburrida de editar.** Sirve para shorts y para vídeos horizontales. Le das tus grabaciones y te devuelve el vídeo cortado, con subtítulos, zooms, música y efectos. Después lo rematas tú en una línea de tiempo normal.
 
 Todo se procesa en tu PC: no se sube ningún vídeo, no hay cuentas y no hay cuotas.
 
@@ -32,25 +34,42 @@ Todo se procesa en tu PC: no se sube ningún vídeo, no hay cuentas y no hay cuo
 
 ## Instalar
 
+### Windows
+
 1. Descarga **`TitanCut-Instalador.exe`** desde [Releases](../../releases/latest).
 2. Ábrelo y sigue los pasos. No pide permisos de administrador.
 3. Abre TitanCut desde el menú Inicio.
 
-Windows puede avisar de que «protegió su PC», porque el instalador no lleva una firma de pago. Si lo has bajado de esta página, pulsa **Más información → Ejecutar de todas formas**. El instalador lo fabrica GitHub a partir de este mismo código, y junto a él está su huella SHA-256 para comprobarlo.
+Windows puede avisar de que «protegió su PC», porque el instalador no lleva una firma de pago. Si lo has bajado de esta página, pulsa **Más información → Ejecutar de todas formas**.
+
+### Mac
+
+1. Descarga **`TitanCut-Mac.dmg`** desde [Releases](../../releases/latest), ábrelo y arrastra TitanCut a **Aplicaciones**.
+2. Ábrelo. La primera vez, macOS lo bloqueará porque no lleva la firma de pago de Apple.
+3. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el aviso de TitanCut y pulsa **Abrir igualmente**. Solo pasa una vez.
+
+Los instaladores los fabrica GitHub a partir de este mismo código. Su huella está en `SHA256.txt`, por si quieres comprobarla.
+
+### Requisitos
+
+| | Windows | Mac |
+|---|---|---|
+| Sistema | Windows 10 u 11 de 64 bits | macOS 14 Sonoma o posterior |
+| Procesador | Cualquiera de 64 bits (Intel o AMD) | Apple Silicon (M1 o posterior). Los Mac con Intel no sirven |
+| Memoria | 8 GB; mejor 16 GB | 8 GB; mejor 16 GB |
+| Espacio | Unos 3 GB, más tus vídeos | Unos 3 GB, más tus vídeos |
+| [Blender](https://www.blender.org/download/) | Solo para los rótulos 3D. Gratis | Igual |
+| [Claude](https://claude.com/pricing) | Opcional, para que te ayude a editar | Igual |
 
 Con tu primer vídeo descarga el modelo de voz (1,6 GB, una sola vez). A partir de ahí funciona sin internet.
 
-| | Para qué | Precio |
-|---|---|---|
-| Windows 10 u 11 y unos 3 GB libres | El programa y el modelo que transcribe | Gratis |
-| [Blender](https://www.blender.org/download/) | Solo para los rótulos 3D | Gratis |
-| [Claude](https://claude.com/pricing) | Solo si quieres que te ayude a editar | Opcional |
-
-Si tienes tarjeta gráfica NVIDIA, AMD o Intel, la usa para exportar más rápido.
+Si tu gráfica es NVIDIA, AMD, Intel o Apple, la usa para exportar más rápido.
 
 <details><summary>Usarlo desde el código, sin instalador</summary>
 
 Instala Python 3.11, 3.12 o 3.13 (`winget install Python.Python.3.12`), descarga el código con **Code → Download ZIP** y haz doble clic en `TitanCut.bat`. La primera vez instala lo que falta.
+
+En Mac instala Python desde [python.org](https://www.python.org/downloads/), abre Terminal en la carpeta y escribe `bash TitanCut.command`.
 </details>
 
 ## Usarlo
@@ -58,7 +77,7 @@ Instala Python 3.11, 3.12 o 3.13 (`winget install Python.Python.3.12`), descarga
 1. **Nuevo proyecto**, elige tus archivos y pulsa **Editar automáticamente**.
 2. Repasa el texto. Lo tachado está fuera del vídeo: pulsa una palabra para quitarla, recuperarla, corregirla o darle color.
 3. Ajusta en la línea de tiempo: arrastra los bordes de un clip, divídelo o cambia su zoom.
-4. **Exportar.** El vídeo queda en `Vídeos/TitanCut/exportados`.
+4. **Exportar.** El vídeo queda en `Vídeos/TitanCut/exportados` (en Mac, `Películas/TitanCut/exportados`).
 5. **Short / horizontal** crea la otra versión: por ejemplo, un short con los 60 segundos que empiezan en el cursor.
 
 | Tecla | |
@@ -67,7 +86,7 @@ Instala Python 3.11, 3.12 o 3.13 (`winget install Python.Python.3.12`), descarga
 | S | Dividir |
 | Q / W | Cortar el inicio / el final |
 | Supr | Borrar |
-| Ctrl+Z / Ctrl+Y | Deshacer / rehacer |
+| Ctrl+Z / Ctrl+Y | Deshacer / rehacer (en Mac, ⌘Z / ⌘Y) |
 | Flechas | Un fotograma (con Mayús, un segundo) |
 
 ## Usarlo con Claude
@@ -85,7 +104,7 @@ TitanCut funciona entero sin Claude. Si lo añades, él decide qué frases sobra
 La suscripción Pro ronda los 20 € al mes ([precio actual](https://claude.com/pricing)) e incluye Claude Code. Tiene límites de uso, pero no hay que pagar nada más aparte.
 
 1. Instala la [app de Claude](https://claude.com/download) e inicia sesión.
-2. Descarga el código de esta página con **Code → Download ZIP**, descomprímelo, abre `TitanCut.bat` una vez para que se instale y ciérralo.
+2. Descarga el código de esta página con **Code → Download ZIP**, descomprímelo, abre `TitanCut.bat` (en Mac, `TitanCut.command`) una vez para que se instale y ciérralo.
 3. En la app de Claude, entra en **Code** y elige esa carpeta. Claude lee solo el archivo `CLAUDE.md` y ya sabe manejarlo.
 4. Pídeselo con tus palabras. Por ejemplo:
 
@@ -93,7 +112,7 @@ La suscripción Pro ronda los 20 € al mes ([precio actual](https://claude.com/
 
 > Tengo mis voces en `D:\voz` y los gameplays en `D:\clips`. Hazme el vídeo para YouTube y dime dónde lo dejas.
 
-5. Abre `TitanCut.bat` para darle el toque final.
+5. Abre TitanCut igual que antes para darle el toque final.
 
 ## Voz clonada: no grabar la voz
 
@@ -168,6 +187,21 @@ Todo eso se comprueba con [pruebas automáticas](pruebas/test_seguridad.py) en c
 **Escribe mal mis palabras raras.** Dile en ese mismo archivo qué oye y cómo se escribe, y lo cambiará siempre: `"sustituir": {"barra mi": "/me", "faivem": "FiveM"}`.
 
 **¿Qué música puedo usar?** La que tengas permiso para usar. Si la metes en `Vídeos/TitanCut/musica`, TitanCut elige una al azar.
+
+## Herramientas y fuentes
+
+TitanCut está escrito en Python y JavaScript, programado con ayuda de [Claude Code](https://claude.com/product/claude-code). Se apoya en estos proyectos:
+
+| Herramienta | Para qué | Documentación |
+|---|---|---|
+| FFmpeg | Cortar, mezclar y exportar | [ffmpeg.org/documentation](https://ffmpeg.org/documentation.html) |
+| Whisper y faster-whisper | Pasar la voz a texto | [Artículo de Whisper](https://arxiv.org/abs/2212.04356) · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) |
+| Blender | Rótulos 3D | [docs.blender.org](https://docs.blender.org/api/current/) |
+| pywebview | La ventana del programa | [pywebview.flowrl.com](https://pywebview.flowrl.com) |
+| NumPy y Pillow | Audio, análisis de planos y subtítulos | [numpy.org](https://numpy.org/doc/) · [pillow](https://pillow.readthedocs.io) |
+| PyInstaller e Inno Setup | Crear los instaladores | [pyinstaller.org](https://pyinstaller.org) · [jrsoftware.org](https://jrsoftware.org/isinfo.php) |
+
+Las licencias de cada pieza están en [LICENCIAS.md](LICENCIAS.md).
 
 ## Apoyar
 

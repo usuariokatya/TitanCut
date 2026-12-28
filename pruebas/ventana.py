@@ -5,6 +5,7 @@ import app
 from motor import proyectos as pr
 
 R = {}
+k = "Content-Security-Policy"; app.CABECERAS[k] = app.CABECERAS[k].replace("script-src 'self'", "script-src 'self' 'unsafe-eval'")      # solo en esta prueba: WebKit lo exige para mirar la página desde fuera
 
 
 def mira():

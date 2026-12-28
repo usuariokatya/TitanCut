@@ -9,6 +9,7 @@ TitanCut es MIT, pero el instalador incluye piezas de otras personas, cada una c
 | PyAV | BSD | https://github.com/PyAV-Org/PyAV |
 | ONNX Runtime | MIT | https://github.com/microsoft/onnxruntime |
 | NumPy, Pillow, pywebview | BSD, MIT-CMU, BSD | https://numpy.org · https://python-pillow.org · https://pywebview.flowrl.com |
+| PyObjC (solo en Mac) | MIT | https://github.com/ronaldoussoren/pyobjc |
 | Python | PSF | https://www.python.org |
 
 El modelo de voz Whisper (MIT, OpenAI) se descarga la primera vez desde Hugging Face. Blender no va incluido.
