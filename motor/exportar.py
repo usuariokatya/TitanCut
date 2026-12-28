@@ -32,7 +32,7 @@ def filtro(med, W, H, fps, n, zoom, relleno):
 
 
 def trozo(med, s, n, W, H, fps, zoom, relleno, salida, q):
-    medios.correr(["-ss", f"{max(0, s):.4f}", "-t", f"{n / fps + .5:.4f}", "-i", med["ruta"], "-an", "-sn", "-vf", filtro(med, W, H, fps, n, zoom, relleno),
+    medios.correr(["-ss", f"{max(0, s):.4f}", "-t", f"{n / fps + .5:.4f}", *medios.ent(med["ruta"]), "-map_metadata", "-1", "-an", "-sn", "-dn", "-vf", filtro(med, W, H, fps, n, zoom, relleno),
                    "-frames:v", str(n), "-r", str(fps), "-video_track_timescale", "90000", *q, salida])
 
 
@@ -58,7 +58,7 @@ def mezcla(d, dur, fx, musica, vol, mejorar, salida):
     a = ["-i", d + "/voz.wav", "-i", d + "/fx.wav"]
     fc = "[0:a]" + ("highpass=f=80,afftdn=nr=8:nf=-50,acompressor=threshold=-30dB:ratio=3:attack=8:release=120:makeup=4," if mejorar else "") + "loudnorm=I=-15:TP=-1.5:LRA=7,aresample=48000,asplit[v][s];[1:a]aformat=channel_layouts=stereo[f];"
     if musica:
-        a += ["-stream_loop", "-1", "-i", musica]
+        a += ["-stream_loop", "-1", *medios.ent(musica)]
         fc += (f"[2:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{dur},loudnorm=I=-15:TP=-1.5,aresample=48000,volume={vol},afade=t=in:d=0.8,afade=t=out:st={max(0, dur - 2)}:d=2[m];"
                "[m][s]sidechaincompress=threshold=0.04:ratio=3:attack=30:release=450[mm];[v][f][mm]amix=inputs=3:normalize=0:duration=first")
     else: fc += "[s]anullsink;[v][f]amix=inputs=2:normalize=0:duration=first"
@@ -100,13 +100,13 @@ def exportar(p, carpeta, salida, maxima=False, progreso=lambda f, x: None):
         if ms.get("si"):
             img = ms.get("ruta") or os.path.join(AQUI, "marca", "marca_agua.png")
             x, y = dict(ai=("M", "M"), ad=("W-w-M", "M"), bi=("M", "H-h-M"), bd=("W-w-M", "H-h-M"))[ms.get("pos", "ad")]; M = str(round(min(W, H) * .03))
-            a += ["-i", img]; fc += f";[{k}:v]format=rgba,scale={round(min(W, H) * ms.get('tam', .2))}:-1,colorchannelmixer=aa={ms.get('op', .75)}[w];[{v}][w]overlay={x.replace('M', M)}:{y.replace('M', M)}[v{k}]"; v = f"v{k}"; k += 1
+            a += medios.ent(img); fc += f";[{k}:v]format=rgba,scale={round(min(W, H) * ms.get('tam', .2))}:-1,colorchannelmixer=aa={ms.get('op', .75)}[w];[{v}][w]overlay={x.replace('M', M)}:{y.replace('M', M)}[v{k}]"; v = f"v{k}"; k += 1
         con = E["subs"].get("si") and ps.G
         if con:
             a += ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{ps.w}x{ps.h}", "-r", str(fps), "-i", "pipe:0"]
             fc += f";[{v}][{k}:v]overlay=0:{ps.y}[v{k}]"; v = f"v{k}"
         tmp = salida + ".parcial.mp4"
-        cmd = [medios.ffmpeg(), "-hide_banner", "-y", "-v", "error", *a, "-filter_complex", fc + f";[{v}]format=yuv420p[o]", "-map", "[o]", "-map", "1:a", *medios.calidad(17 if maxima else 20, maxima),
+        cmd = [medios.ffmpeg(), "-hide_banner", "-y", "-v", "error", *a, "-filter_complex", fc + f";[{v}]format=yuv420p[o]", "-map", "[o]", "-map", "1:a", "-map_metadata", "-1", "-map_chapters", "-1", *medios.calidad(17 if maxima else 20, maxima),
                "-frames:v", str(total), "-r", str(fps), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp]
         with open(d + "/error.txt", "wb") as err:
             pr = subprocess.Popen(cmd, stdin=subprocess.PIPE if con else subprocess.DEVNULL, stderr=err, creationflags=medios.OCULTA)

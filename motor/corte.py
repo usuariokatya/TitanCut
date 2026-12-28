@@ -17,6 +17,19 @@ def limpia(w):
     return re.sub(r"[^\w/]", "", "".join(c for c in w if unicodedata.category(c) != "Mn"))
 
 
+def sustituir(P, R):
+    """R = {"barra mi": "/me"}: cambia lo que se oye por como se escribe, también si son varias palabras."""
+    R = sorted(((k.split(), v) for k, v in R.items() if k.strip() and str(v).strip()), key=lambda x: -len(x[0])); r = []; i = 0
+    while i < len(P):
+        for k, v in R:
+            g = P[i:i + len(k)]
+            if len(g) == len(k) and all(limpia(p["w"]) == limpia(x) and p["m"] == g[0]["m"] for p, x in zip(g, k)):
+                u = g[-1]["w"]; a = "¿" if g[0]["w"][0] == "¿" else ""; fin = u[len(u.rstrip(",.?!…:")):]
+                r.append(dict(g[0], w=a + str(v) + fin, e=g[-1]["e"])); i += len(k); break
+        else: r.append(P[i]); i += 1
+    return r
+
+
 def frases(P):
     """Índices de palabras agrupados por pausas o puntuación."""
     r, c = [], []

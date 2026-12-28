@@ -17,6 +17,14 @@ def ffmpeg():
         raise RuntimeError("No encuentro ffmpeg. Abre TitanCut con TitanCut.bat para que se instale solo.")
 
 
+# Un «vídeo» trampa puede ser en realidad una lista que pide leer otros archivos o conectarse a internet.
+# Con esto ffmpeg solo abre archivos locales y solo formatos que son de verdad vídeo, audio o imagen.
+SEGURO = ["-protocol_whitelist", "file,pipe", "-format_whitelist", "mov,mp4,matroska,webm,avi,mpegts,mpeg,asf,flv,wav,w64,mp3,aac,ogg,flac,image2,png_pipe,jpeg_pipe,webp_pipe"]
+
+
+def ent(ruta): return [*SEGURO, "-i", os.path.abspath(ruta)]
+
+
 def correr(args, progreso=None, dur=0):
     """Lanza ffmpeg. progreso(0..1) si se conoce la duración."""
     cmd = [ffmpeg(), "-hide_banner", "-nostdin", "-y", "-v", "error"]
@@ -38,7 +46,7 @@ def correr(args, progreso=None, dur=0):
 def datos(ruta):
     """Duración, tamaño y pistas, leídos de `ffmpeg -i` (así no hace falta ffprobe)."""
     if not os.path.isfile(ruta): raise RuntimeError(f"No existe el archivo: {ruta}")
-    t = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-i", ruta], capture_output=True, creationflags=OCULTA).stderr.decode("utf-8", "replace")
+    t = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", *ent(ruta)], capture_output=True, creationflags=OCULTA).stderr.decode("utf-8", "replace")
     m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", t)
     if not m: raise RuntimeError(f"No puedo leer este archivo: {os.path.basename(ruta)}")
     d = dict(ruta=ruta, nombre=os.path.basename(ruta), dur=int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]),
@@ -79,7 +87,7 @@ HDR = "zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable:desat=0,zscale=p=b
 def ligera(med, salida, progreso):
     """Copia pequeña con muchos fotogramas clave: el editor salta al instante."""
     vf = (HDR if med["hdr"] else "") + "fps=30,scale=w='if(gt(iw,ih),-2,540)':h='if(gt(iw,ih),540,-2)',format=yuv420p"
-    correr(["-i", med["ruta"], "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27",
+    correr([*ent(med["ruta"]), "-map_metadata", "-1", "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27",
             "-g", "10", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-movflags", "+faststart", salida], progreso, med["dur"])
 
 
@@ -89,7 +97,7 @@ def audio(med, salida):
         w = wave.open(salida, "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
         while n > 0: k = min(n, SR * 60); w.writeframes(bytes(k * 4)); n -= k
         w.close(); return
-    correr(["-i", med["ruta"], "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar", str(SR), "-c:a", "pcm_s16le", "-rf64", "auto", salida])
+    correr([*ent(med["ruta"]), "-map_metadata", "-1", "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar", str(SR), "-c:a", "pcm_s16le", "-rf64", "auto", salida])
 
 
 def leer(ruta):
@@ -117,6 +125,6 @@ def energia(x, paso=.01):
 
 def fotos_gris(ruta, t, n=2, sep=1.2):
     """n miniaturas grises de 64x36 para medir luz y movimiento."""
-    r = subprocess.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{t:.2f}", "-t", str(n * sep + .5), "-i", ruta, "-an", "-vf", f"fps=1/{sep},scale=64:36,format=gray",
+    r = subprocess.run([ffmpeg(), "-v", "error", "-nostdin", "-ss", f"{t:.2f}", "-t", str(n * sep + .5), *ent(ruta), "-an", "-vf", f"fps=1/{sep},scale=64:36,format=gray",
                         "-frames:v", str(n), "-f", "rawvideo", "-"], capture_output=True, creationflags=OCULTA).stdout
     return np.frombuffer(r[:len(r) // 2304 * 2304], np.uint8).reshape(-1, 36, 64).astype(np.float32)

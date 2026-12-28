@@ -5,6 +5,7 @@ const el=(t,p={},...h)=>{const e=document.createElement(t);for(const k in p)k in
 const min=s=>`${Math.floor(s/60)}:${(s%60).toFixed(1).padStart(4,"0")}`,base=r=>r.split(/[\\/]/).pop();
 let tAviso;function aviso(t,mal){const a=$("#aviso");a.textContent=t;a.className="on"+(mal?" mal":"");clearTimeout(tAviso);tAviso=setTimeout(()=>a.className="",mal?6000:2600)}
 async function api(r,cuerpo){let x;try{x=await fetch("/api/"+r,cuerpo?{method:"POST",headers:{"X-TitanCut":"1"},body:JSON.stringify(cuerpo)}:{})}catch{throw Error("TitanCut está cerrado. Vuelve a abrirlo.")}const j=await x.json();if(!x.ok)throw Error(j.error||"Algo ha fallado");return j}
+async function copia(x){try{await navigator.clipboard.writeText(x)}catch{const a=el("textarea",{value:x});($("dialog[open]")||document.body).append(a);a.select();const ok=document.execCommand("copy");a.remove();if(!ok)throw Error("No he podido copiarlo.")}}
 const intenta=f=>async(...a)=>{try{return await f(...a)}catch(e){aviso(e.message,1)}};
 
 /* ================= inicio ================= */
@@ -179,15 +180,17 @@ const abre=intenta(async id=>{const p=await api("proyecto?id="+id);ondas=await P
   P=p;E=p.edicion;W=p.palabras;t=0;selC=selR=-1;selW=null;his=[];fut=[];sucio=0;vistos.clear();E.rotulos.forEach(r=>vistos.add(r.archivo));$("#inicio").hidden=true;$("#editor").hidden=false;$("#nombre").value=p.nombre;document.title=p.nombre+" · TitanCut";$("#guardado").textContent="";$("#bPlano").hidden=p.modo!="voz";$("#escala").value=20;$("#scroll").scrollLeft=0;
   const voz=p.modo=="voz",C=$("#capas");C.replaceChildren();pV=voz?new Par(()=>S,i=>i.p.archivo,true,C):new Par(()=>L,i=>`ligera_${i.c.m}.mp4`,false,C);pA=voz?new Par(()=>L,i=>`audio_${i.c.m}.wav`,false,null,"audio"):null;
   poneMarca();poneMusica();ajustes();rehaz(false);encaja();requestAnimationFrame(avanza);if(p.vivo&&p.vivo.fase)sigue()});
-$("#bVolver").onclick=intenta(async()=>{reproduce(false);await envia();pV.fin();pA?.fin();mus.removeAttribute("src");mus._u=0;P=null;document.title="TitanCut";$("#editor").hidden=true;$("#inicio").hidden=false;pintaLista()});
+async function cierra(){reproduce(false);await envia();pV.fin();pA?.fin();mus.removeAttribute("src");mus._u=0;P=null;document.title="TitanCut";$("#editor").hidden=true;$("#inicio").hidden=false;pintaLista()}
+$("#bVolver").onclick=intenta(cierra);
 $("#nombre").onchange=()=>guarda();
 let siguiendo=false;async function sigue(){if(siguiendo)return;siguiendo=true;const id=P.id;try{while(P&&P.id==id){const v=await api("vivo?id="+id);if(v.error){aviso(v.error,1);api("olvidar",{id});$("#guardado").textContent="";break}if(!v.fase){const p=await api("proyecto?id="+id),n=p.edicion.rotulos.filter(r=>!vistos.has(r.archivo));for(const r of n){vistos.add(r.archivo);if(!E.rotulos.some(x=>x.archivo==r.archivo))E.rotulos.push(r)}if(n.length){pinta();aviso("Rótulo listo")}else if(p.exportado!=P.exportado){P.exportado=p.exportado;aviso("Exportado: "+base(p.exportado));api("abrir",{id})}$("#guardado").textContent="";break}
       $("#guardado").textContent=`${v.fase} · ${Math.round(v.pct*100)} %`;await new Promise(r=>setTimeout(r,700))}}catch(e){aviso(e.message,1)}siguiendo=false}
 
-$$("[data-d]").forEach(b=>b.onclick=()=>{const d=b.dataset.d;if(P)reproduce(false);if(d=="exportar")$("#xInfo").textContent=`${min(total)} en ${FMT[P.formato].join(" × ")}, ${E.clips.length} clips.`;if(d=="rotulo"&&!blender)return aviso("Para los rótulos 3D instala Blender (gratis, blender.org) y reinicia TitanCut.",1);if(d=="claude"){$("#cErr").textContent="";$("#cResp").value="";$("#cTam").textContent="";}$("#d_"+d).showModal()});
+$$("[data-d]").forEach(b=>b.onclick=()=>{const d=b.dataset.d;if(P)reproduce(false);if(d=="exportar")$("#xInfo").textContent=`${min(total)} en ${FMT[P.formato].join(" × ")}, ${E.clips.length} clips.`;if(d=="rotulo"&&!blender)return aviso("Para los rótulos 3D instala Blender (gratis, blender.org) y reinicia TitanCut.",1);if(d=="version")$("#vFormato").value=P.formato=="16:9"?"9:16":"16:9";if(d=="claude"){$("#cErr").textContent="";$("#cResp").value="";$("#cTam").textContent="";}$("#d_"+d).showModal()});
 $("#xOk").onclick=intenta(async()=>{await envia();await api("exportar",{id:P.id,maxima:$("[name=cal]:checked").value=="1"});sigue()});
 let rc="amarillo";const rC=$("#rColor"),pc=()=>rC.replaceChildren(...Object.keys(COL).map(k=>{const b=el("button",{type:"button",className:"col",title:k,onclick:()=>{rc=k;pc()}});b.style.background=COL[k];b.setAttribute("aria-label",k);b.setAttribute("aria-pressed",k==rc);return b}));pc();
 $("#rOk").onclick=intenta(async()=>{await envia();await api("rotulo",{id:P.id,texto:$("#rTexto").value,color:rc,t});sigue()});
+$("#vOk").onclick=intenta(async()=>{await envia();const l=+$("#vLargo").value,r=await api("version",{id:P.id,formato:$("#vFormato").value,desde:l?t:0,largo:l});await cierra();await abre(r.id);aviso("Versión creada")});
 const ENCARGO=`Eres mi editor de vídeo. Abajo tienes el guion transcrito, una frase numerada por línea; la x tras el número indica que ya está quitada.
 Devuelve SOLO un JSON, sin explicación, con lo que cambiarías:
 {"quitar":[números],"poner":[números],"destacar":{"palabra":"rojo|verde|amarillo|morado"},"lento":[números],"corregir":{"mal transcrita":"bien"}}
@@ -199,7 +202,7 @@ Devuelve SOLO un JSON, sin explicación, con lo que cambiarías:
 
 GUION
 `;
-$("#cCopiar").onclick=intenta(async()=>{await envia();const x=ENCARGO+(await api("guion?id="+P.id)).texto;await navigator.clipboard.writeText(x);$("#cTam").textContent=`Copiado: unos ${Math.ceil(x.length/3.3/100)*100} tokens`});
+$("#cCopiar").onclick=intenta(async()=>{await envia();const x=ENCARGO+(await api("guion?id="+P.id)).texto;await copia(x);$("#cTam").textContent=`Copiado: unos ${Math.ceil(x.length/3.3/100)*100} tokens`});
 $("#cOk").onclick=async()=>{try{const x=$("#cResp").value,a=x.indexOf("{"),b=x.lastIndexOf("}");let plan;try{plan=JSON.parse(x.slice(a,b+1))}catch{throw Error("Eso no parece la respuesta de Claude. Pega el texto que va de { a }.")}await envia();const r=await api("aplicar",{id:P.id,plan});cambia(()=>{E.clips=r.clips;W=r.palabras});$("#d_claude").close();aviso("Cambios aplicados. Con Deshacer vuelves atrás.")}catch(e){$("#cErr").textContent=e.message}};
 $("#redes").append(...[["Instagram @katyaaath","https://instagram.com/katyaaath"],["TikTok @TitanKatya19","https://www.tiktok.com/@TitanKatya19"],["Twitch TitanKatya19","https://www.twitch.tv/TitanKatya19"],["Kick TitanKatya19","https://kick.com/TitanKatya19"]].map(([n,u])=>el("a",{href:u,target:"_blank",rel:"noopener"},n)));
 pintaLista().catch(e=>aviso(e.message,1));

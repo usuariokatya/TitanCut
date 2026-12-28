@@ -43,6 +43,10 @@ class Corte(unittest.TestCase):
         P = habla("uno dos tres cuatro cinco seis siete ocho nueve diez. " * 4, d=.3); C = [dict(m=0, s=0, e=16)]; R = corte.respirar(C, P)
         self.assertGreater(len(R), 1); self.assertAlmostEqual(corte.duracion(R), 16); self.assertEqual(dicho(P, R), dicho(P, C))
 
+    def test_sustituir_jerga(self):
+        P = habla("usa el barra mi, y el ¿barra du? en fifin."); R = corte.sustituir(P, {"barra mi": "/me", "barra du": "/do", "Fifín": "FiveM"})
+        self.assertEqual(" ".join(p["w"] for p in R), "usa el /me, y el ¿/do? en FiveM."); self.assertEqual((R[2]["s"], R[2]["e"]), (P[2]["s"], P[3]["e"])); self.assertEqual(corte.sustituir(P, {}), P)
+
     def test_plan_de_claude(self):
         P = habla("primera frase aqui _ segunda frase mala _ tercera frase buena"); C = corte.cortar(P, voz(P, 9), [9], tomas=False)
         p = dict(palabras=P, medios=[dict(dur=9)], edicion=dict(clips=C)); proyectos.aplicar(p, dict(quitar=[1], destacar={"tercera": "verde"}, corregir={"aqui": "aquí"}))

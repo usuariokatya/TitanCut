@@ -1,18 +1,29 @@
 """Proyectos en disco y cola de trabajo: se preparan y exportan de uno en uno, también de noche."""
-import json, os, random, re, shutil, threading, time, queue, traceback, uuid
+import json, os, random, re, shutil, sys, threading, time, queue, traceback, uuid
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from . import analisis, corte, exportar, medios, rotulos
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATOS = os.environ.get("TITANCUT_DATOS") or os.path.join(RAIZ, "datos")
+
+
+def _datos():
+    """Programa instalado: Vídeos/TitanCut. Desde el código: ./datos. Se puede cambiar en ~/.titancut.json"""
+    if os.environ.get("TITANCUT_DATOS"): return os.environ["TITANCUT_DATOS"]
+    try:
+        with open(os.path.join(os.path.expanduser("~"), ".titancut.json"), encoding="utf-8") as f: return json.load(f)["datos"]
+    except (OSError, ValueError, KeyError): pass
+    return os.path.join(os.path.expanduser("~"), "Videos", "TitanCut") if getattr(sys, "frozen", False) else os.path.join(RAIZ, "datos")
+
+
+DATOS = _datos()
 DIR, SALIDA = os.path.join(DATOS, "proyectos"), os.path.join(DATOS, "exportados")
 candado = threading.RLock(); cola = queue.Queue(); vivo = {}      # vivo[id] = {fase, pct, error}
-VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mts", ".ts"); SONIDO = (".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac", ".opus")
+VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mts", ".ts"); SONIDO = (".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac", ".opus"); IMAGEN = (".png", ".webp", ".jpg", ".jpeg")
 
 
 def config():
-    c = dict(musica="", modelo="turbo", idioma="es", vocabulario="")
+    c = dict(musica="", modelo="turbo", idioma="es", vocabulario="", sustituir={})
     try: c.update(json.load(open(os.path.join(DATOS, "config.json"), encoding="utf-8")))
     except FileNotFoundError: pass
     return c
@@ -69,7 +80,78 @@ def nuevo(nombre, archivos, fondos=(), formato="16:9", op=None):
     guardar(p); encolar("preparar", i); return p
 
 
+def num(x, a, b, d):
+    try: x = float(x)
+    except (TypeError, ValueError): return d
+    return min(b, max(a, x)) if x == x else d
+
+
+def revisar(p, e):
+    """Deja la edición en valores válidos: nada raro llega a ffmpeg, ni por error ni a propósito."""
+    D = [m["dur"] for m in p["medios"]]; v = p["edicion"]; de = lambda x, L, d: x if x in L else d; C = []
+    for c in e.get("clips", []):
+        m = int(num(c.get("m"), 0, len(D) - 1, 0)); s, f = num(c.get("s"), 0, D[m], 0), num(c.get("e"), 0, D[m], 0)
+        if f - s > .03: C.append(dict(m=m, s=round(s, 3), e=round(f, 3), z=de(c.get("z"), ("no", "cerca", "lento"), "no")))
+    s, m, w = (e.get(k) or v[k] for k in ("subs", "musica", "marca"))
+    r = dict(clips=C, fps=60 if num(e.get("fps"), 0, 99, 30) == 60 else 30, relleno=de(e.get("relleno"), ("llenar", "borroso"), "llenar"), **{k: bool(e.get(k, True)) for k in ("zooms", "fx", "mejorar")},
+             subs=dict(si=bool(s.get("si")), estilo=de(s.get("estilo"), ("titan", "una", "limpio"), "titan"), fuente=de(s.get("fuente"), ("titan", "impact", "arial"), "titan"), tam=num(s.get("tam"), .02, .2, .061), y=num(s.get("y"), .05, .95, .9), mayus=bool(s.get("mayus")), color=de(s.get("color"), rotulos.COLORES, "amarillo")),
+             musica=dict(si=bool(m.get("si")), ruta=str(m.get("ruta") or ""), vol=num(m.get("vol"), 0, 1, .12)), marca=dict(si=bool(w.get("si")), ruta=str(w.get("ruta") or ""), pos=de(w.get("pos"), ("ai", "ad", "bi", "bd"), "ad"), tam=num(w.get("tam"), .03, .8, .2), op=num(w.get("op"), .05, 1, .75)))
+    for q, ext in ((r["musica"], SONIDO), (r["marca"], IMAGEN)):
+        if q["ruta"] and not (q["ruta"].lower().endswith(ext) and os.path.isfile(q["ruta"])): raise RuntimeError(f"No puedo usar este archivo: {os.path.basename(q['ruta'])}")
+    mios = {x["archivo"]: x for x in v["rotulos"]}
+    r["rotulos"] = [dict(mios[x["archivo"]], t=round(num(x.get("t"), 0, 1e5, 0), 3)) for x in e.get("rotulos", []) if x.get("archivo") in mios]
+    if p["modo"] == "voz":
+        r["planos"] = []
+        for x in e.get("planos") or v["planos"]:
+            f = int(num(x.get("f"), 0, len(p["fondos"]) - 1, 0)); a, d = num(x.get("s"), 0, p["fondos"][f]["dur"], 0), num(x.get("d"), .1, 3600, 4)
+            r["planos"].append(dict(f=f, s=round(a, 3), d=round(d, 3), z=de(x.get("z"), ("no", "cerca", "lento"), "lento"), archivo=nombre_plano(f, a, d)))
+    return r
+
+
+def revisar_palabras(p, W):
+    """Solo se pueden cambiar el texto y el color; los tiempos son los que se oyeron."""
+    if len(W) != len(p["palabras"]): raise RuntimeError("El texto no corresponde a este proyecto.")
+    r = []
+    for a, b in zip(p["palabras"], W):
+        q = {k: x for k, x in a.items() if k != "k"} | dict(w=str(b.get("w") or a["w"])[:60])
+        if b.get("k") in rotulos.COLORES: q["k"] = b["k"]
+        r.append(q)
+    return r
+
+
+def nombre_plano(f, s, d): return f"plano_{f}_{int(round(s * 100))}_{int(round(d * 100))}.mp4"
+
+
 def encolar(que, i, **k): vivo[i] = dict(fase="En cola", pct=0, que=que); cola.put((que, i, k))
+
+
+def version(i, formato, desde=0, largo=0):
+    """El mismo montaje en otro formato, entero o solo un trozo. No repite la transcripción."""
+    if formato not in exportar.FORMATO: raise RuntimeError("Formato no válido")
+    p = cargar(i); E = p.get("edicion")
+    if not E: raise RuntimeError("Aún se está preparando.")
+    fin = desde + largo if largo else 1e9; C = []
+    def corta(L, dur, hacer):
+        t = 0
+        for x in L:
+            d = dur(x); a, b = max(t, desde), min(t + d, fin)
+            if b - a > .05: hacer(x, a - t, b - t)
+            t += d
+    corta(E["clips"], lambda c: c["e"] - c["s"], lambda c, a, b: C.append(dict(c, s=round(c["s"] + a, 3), e=round(c["s"] + b, 3))))
+    if not C: raise RuntimeError("Desde ese punto no queda vídeo.")
+    n = uuid.uuid4().hex[:10]; o, d = carpeta(i), carpeta(n); os.makedirs(d)
+    for f in os.listdir(o):
+        if f.startswith(("audio_", "onda_", "ligera_", "plano_", "mini")) and ".tmp" not in f:
+            try: os.link(os.path.join(o, f), os.path.join(d, f))      # mismo archivo, sin gastar disco
+            except OSError: shutil.copyfile(os.path.join(o, f), os.path.join(d, f))
+    vert = formato != "16:9"; R = [r for r in E["rotulos"] if desde <= r["t"] < fin]; E["clips"] = C; E["rotulos"] = []
+    if vert != (p["formato"] != "16:9"): E["subs"].update(tam=.075 if vert else .061, y=.72 if vert else .9)
+    p.update(id=n, nombre=(p["nombre"][:66] + (" · short" if vert else " · " + formato)), creado=time.time(), formato=formato, exportado=None)
+    if p["modo"] == "voz":
+        Q = []; corta(E["planos"], lambda s: s["d"], lambda s, a, b: Q.append(dict(s, s=round(s["s"] + a, 3), d=round(b - a, 3)))); E["planos"] = [ligera_plano(n, p, s) for s in Q or E["planos"][-1:]]
+    guardar(p)
+    for r in R: encolar("rotulo", n, texto=r["texto"], color=r["color"], t=round(r["t"] - desde, 3), d=r["d"])      # se rehacen a su medida
+    return p
 
 
 def planos_nuevos(p, clips, extra=1.12, progreso=lambda x: None):
@@ -79,10 +161,10 @@ def planos_nuevos(p, clips, extra=1.12, progreso=lambda x: None):
 
 def ligera_plano(i, p, s):
     """Copia ligera de un plano de fondo para la vista previa."""
-    n = f"plano_{s['f']}_{int(s['s'] * 100)}_{int(s['d'] * 100)}.mp4"; f = os.path.join(carpeta(i), n)
+    n = nombre_plano(s["f"], s["s"], s["d"]); f = os.path.join(carpeta(i), n)
     if not os.path.exists(f):
         m = p["fondos"][s["f"]]; tmp = f[:-4] + ".tmp.mp4"
-        medios.correr(["-ss", str(s["s"]), "-t", str(s["d"] + .3), "-i", m["ruta"], "-an", "-vf", (medios.HDR if m["hdr"] else "") + "fps=30,scale=w='if(gt(iw,ih),-2,540)':h='if(gt(iw,ih),540,-2)',format=yuv420p",
+        medios.correr(["-ss", str(s["s"]), "-t", str(s["d"] + .3), *medios.ent(m["ruta"]), "-map_metadata", "-1", "-an", "-vf", (medios.HDR if m["hdr"] else "") + "fps=30,scale=w='if(gt(iw,ih),-2,540)':h='if(gt(iw,ih),540,-2)',format=yuv420p",
                        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27", "-g", "10", "-movflags", "+faststart", tmp]); os.replace(tmp, f)
     s["archivo"] = n; return s
 
@@ -107,6 +189,7 @@ def preparar(i, av):
             medios.ligera(med, f"{d}/ligera_{m}.tmp.mp4", lambda x: av("Preparando la vista previa", (b + x * .3 / n) * .8)); os.replace(f"{d}/ligera_{m}.tmp.mp4", f"{d}/ligera_{m}.mp4")
         av("Escuchando y transcribiendo", (b + .3 / n) * .8)
         P += analisis.transcribir(w, m, c["modelo"], c["idioma"], c["vocabulario"], lambda x: av("Escuchando y transcribiendo", (b + (.3 + x * .7) / n) * .8))
+    P = corte.sustituir(P, c["sustituir"])
     for q in P:
         k = corte.color(q["w"])
         if k: q["k"] = k

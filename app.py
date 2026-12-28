@@ -1,19 +1,25 @@
 """TitanCut · by TitanKatya19 — editor de vídeo que trabaja en tu PC.
 
-  python app.py                              abre el editor
+  python app.py                              abre el editor en su ventana
+  python app.py --navegador                  lo abre en el navegador
   python app.py nuevo CARPETA_O_ARCHIVOS...  crea y prepara un proyecto   [--fondos ...] [--formato 9:16] [--ritmo apurado] [--nombre X]
   python app.py lista                        proyectos
   python app.py guion ID                     frases numeradas (lo que lee Claude; x = ya quitada)
   python app.py aplicar ID plan.json         aplica las decisiones
   python app.py rotulo ID SEGUNDO "TEXTO" COLOR
+  python app.py version ID 9:16 [--desde 12] [--largo 60]     el mismo montaje en otro formato
   python app.py exportar ID [--maxima]
 """
-import argparse, json, mimetypes, os, re, shutil, subprocess, sys, threading, traceback, webbrowser
+import argparse, hmac, json, mimetypes, os, re, secrets, socket, subprocess, sys, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from motor import analisis, corte, medios, proyectos as pr, rotulos
 
 AQUI = os.path.dirname(os.path.abspath(__file__)); PUERTO = int(os.environ.get("TITANCUT_PUERTO", 8719))
+LLAVE = secrets.token_urlsafe(24)      # cambia cada vez que se abre: sin ella el servidor no responde a nadie
+VENTANA = None; TOPE = 30_000_000
+CABECERAS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin", "Cross-Origin-Opener-Policy": "same-origin",
+             "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}
 TIPOS = {".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".webm": "video/webm", ".mp4": "video/mp4"}
 
 DIALOGO = """import sys,json,tkinter as tk
@@ -24,7 +30,10 @@ print(json.dumps(list(f.askopenfilenames(**k))))"""
 
 
 def elegir(tipo):
-    t = dict(video=("Elige tus vídeos", "Vídeo", pr.VIDEO), voz=("Elige tus grabaciones de voz", "Voz", pr.SONIDO + pr.VIDEO), musica=("Elige la música", "Música", pr.SONIDO), imagen=("Elige tu marca de agua", "Imagen", (".png", ".webp", ".jpg")))[tipo]
+    t = dict(video=("Elige tus vídeos", "Vídeo", pr.VIDEO), voz=("Elige tus grabaciones de voz", "Voz", pr.SONIDO + pr.VIDEO), musica=("Elige la música", "Música", pr.SONIDO), imagen=("Elige tu marca de agua", "Imagen", pr.IMAGEN))[tipo]
+    if VENTANA:
+        import webview
+        r = VENTANA.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=tipo in ("video", "voz"), file_types=(f"{t[1]} ({';'.join('*' + e for e in t[2])})",)); return dict(rutas=list(r or []))
     r = subprocess.run([sys.executable, "-c", DIALOGO, json.dumps(dict(titulo=t[0], nombre=t[1], ext=t[2]))], capture_output=True, text=True, creationflags=medios.OCULTA)
     if r.returncode: raise RuntimeError("No he podido abrir la ventana de archivos. Pega la ruta a mano.")
     return dict(rutas=json.loads(r.stdout or "[]"))
@@ -33,26 +42,26 @@ def elegir(tipo):
 def a_guardar(q):
     def f(p):
         if not p.get("edicion"): raise RuntimeError("Aún se está preparando.")
-        e = q["edicion"]; D = [m["dur"] for m in p["medios"]]
-        e["clips"] = [dict(m=int(c["m"]), s=round(max(0, float(c["s"])), 3), e=round(min(D[int(c["m"])], float(c["e"])), 3), z=c.get("z", "no")) for c in e["clips"] if float(c["e"]) - float(c["s"]) > .03]
-        if any(r["archivo"] not in {x["archivo"] for x in p["edicion"]["rotulos"]} for r in e.get("rotulos", [])): raise RuntimeError("Rótulo desconocido")
-        hay = {x["archivo"] for x in e["rotulos"]}; tenia = set(q.get("rotulos_vistos", []))
+        e = pr.revisar(p, q["edicion"]); hay = {x["archivo"] for x in e["rotulos"]}; tenia = set(q.get("rotulos_vistos", []))
         e["rotulos"] += [r for r in p["edicion"]["rotulos"] if r["archivo"] not in hay | tenia]      # terminó mientras editabas
-        p["edicion"] = p["edicion"] | e
-        if q.get("palabras"): p["palabras"] = q["palabras"]
+        p["edicion"] = e
+        if q.get("palabras"): p["palabras"] = pr.revisar_palabras(p, q["palabras"])
         if q.get("nombre"): p["nombre"] = str(q["nombre"])[:80]
     pr.cambiar(q["id"], f); return dict(ok=1)
 
 
 def a_recortar(q):
-    p = pr.cargar(q["id"]); p["op"].update({k: q[k] for k in ("ritmo", "tomas", "cortar") if k in q}); c = pr.auto(p)
+    if q.get("ritmo") not in corte.RITMO: raise RuntimeError("Ritmo no válido")
+    p = pr.cargar(q["id"]); p["op"].update(ritmo=q["ritmo"], tomas=bool(q.get("tomas")), cortar=bool(q.get("cortar", True))); c = pr.auto(p)
     def f(z): z["op"] = p["op"]; z["edicion"]["clips"] = c
     pr.cambiar(q["id"], f); return dict(clips=c)
 
 
 def a_plano(q):
     import random
-    p = pr.cargar(q["id"]); P = p["edicion"]["planos"]; j = int(q["j"]); s = analisis.elegir_plano(p["fondos"], P[j]["d"], [x for x in P], random.Random())
+    p = pr.cargar(q["id"]); P = p["edicion"]["planos"]; j = int(q["j"])
+    if not 0 <= j < len(P): raise RuntimeError("Ese plano no existe.")
+    s = analisis.elegir_plano(p["fondos"], P[j]["d"], [x for x in P], random.Random())
     s = pr.ligera_plano(q["id"], p, s); return dict(plano=s)
 
 
@@ -65,7 +74,7 @@ def a_rotulo(q):
     if not str(q["texto"]).strip(): raise RuntimeError("Escribe el texto del rótulo.")
     if not rotulos.blender(): raise RuntimeError("Para los rótulos 3D instala Blender (gratis, blender.org) y reinicia TitanCut.")
     if pr.vivo.get(q["id"], {}).get("fase"): raise RuntimeError("Este proyecto ya está trabajando.")
-    pr.encolar("rotulo", q["id"], texto=str(q["texto"])[:60], color=q["color"], t=round(float(q["t"]), 3)); return dict(ok=1)
+    pr.encolar("rotulo", q["id"], texto=str(q["texto"])[:60], color=q["color"], t=round(pr.num(q["t"], 0, 1e5, 0), 3)); return dict(ok=1)
 
 
 def a_aplicar(q): p = pr.cambiar(q["id"], lambda p: pr.aplicar(p, q["plan"])); return dict(clips=p["edicion"]["clips"], palabras=p["palabras"])
@@ -77,6 +86,9 @@ def a_abrir(q):
     return dict(ok=1)
 
 
+def a_version(q): return dict(id=pr.version(q["id"], q["formato"], pr.num(q.get("desde"), 0, 1e5, 0), pr.num(q.get("largo"), 0, 1e5, 0))["id"])
+
+
 def a_reintentar(q): pr.cambiar(q["id"], lambda p: p.update(estado="cola", error=None)); pr.encolar("preparar", q["id"]); return dict(ok=1)
 def a_olvidar(q):
     if pr.vivo.get(q["id"], {}).get("error"): pr.vivo.pop(q["id"])
@@ -84,15 +96,22 @@ def a_olvidar(q):
 
 
 POST = dict(elegir=lambda q: elegir(q["tipo"]), nuevo=lambda q: dict(id=pr.nuevo(q.get("nombre"), q["archivos"], q.get("fondos") or (), q["formato"], q.get("op"))["id"]), guardar=a_guardar, recortar=a_recortar, plano=a_plano,
-            exportar=a_exportar, rotulo=a_rotulo, aplicar=a_aplicar, abrir=a_abrir, reintentar=a_reintentar, olvidar=a_olvidar, borrar=lambda q: pr.papelera(q["id"]) or dict(ok=1))
+            exportar=a_exportar, rotulo=a_rotulo, aplicar=a_aplicar, version=a_version, abrir=a_abrir, reintentar=a_reintentar, olvidar=a_olvidar, borrar=lambda q: pr.papelera(q["id"]) or dict(ok=1))
 
 
 class Web(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(s, *a): pass
 
-    def local(s):      # nadie de fuera: ni otra máquina ni otra web abierta en el navegador
-        return s.headers.get("Host") in (f"127.0.0.1:{PUERTO}", f"localhost:{PUERTO}")
+    def end_headers(s):
+        for k, v in CABECERAS.items(): s.send_header(k, v)
+        super().end_headers()
+
+    def local(s):
+        """Tres cerrojos: solo este PC, solo nuestra propia página y solo quien tenga la llave de esta sesión."""
+        if s.headers.get("Host") not in (f"127.0.0.1:{PUERTO}", f"localhost:{PUERTO}"): return False
+        if s.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"): return False
+        m = re.search(r"(?:^|;\s*)tc=([\w-]+)", s.headers.get("Cookie", "")); return bool(m) and hmac.compare_digest(m[1], LLAVE)
 
     def datos(s, o, cod=200):
         b = json.dumps(o, ensure_ascii=False).encode(); s.send_response(cod); s.send_header("Content-Type", "application/json; charset=utf-8"); s.send_header("Content-Length", str(len(b))); s.send_header("Cache-Control", "no-store"); s.end_headers(); s.wfile.write(b)
@@ -117,8 +136,10 @@ class Web(BaseHTTPRequestHandler):
 
     def do_GET(s):
         try:
-            if not s.local(): return s.datos(dict(error="Solo local"), 403)
             u = urlparse(s.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}; r = u.path
+            if r == "/entrar" and s.headers.get("Host") in (f"127.0.0.1:{PUERTO}", f"localhost:{PUERTO}") and hmac.compare_digest(q.get("k", "").encode(), LLAVE.encode()):
+                s.send_response(303); s.send_header("Set-Cookie", f"tc={LLAVE}; HttpOnly; SameSite=Strict; Path=/"); s.send_header("Location", "/"); s.send_header("Content-Length", "0"); return s.end_headers()
+            if not s.local(): return s.datos(dict(error="Abre TitanCut desde su icono."), 403)
             if r == "/": return s.archivo(AQUI + "/web/index.html", AQUI + "/web")
             if r.startswith(("/web/", "/marca/")): return s.archivo(AQUI + r, os.path.join(AQUI, r.split("/")[1]))
             if r == "/api/proyectos": return s.datos(dict(proyectos=pr.lista(), blender=bool(rotulos.blender())))
@@ -129,43 +150,55 @@ class Web(BaseHTTPRequestHandler):
             if r == "/musica":
                 f = pr.cargar(q["id"])["edicion"]["musica"]["ruta"]; return s.archivo(f, os.path.dirname(f)) if f.lower().endswith(pr.SONIDO) else s.datos({}, 404)
             if r == "/marca-propia":
-                f = pr.cargar(q["id"])["edicion"]["marca"].get("ruta") or AQUI + "/marca/marca_agua.png"; return s.archivo(f, os.path.dirname(f)) if f.lower().endswith((".png", ".webp", ".jpg")) else s.datos({}, 404)
+                f = pr.cargar(q["id"])["edicion"]["marca"].get("ruta") or AQUI + "/marca/marca_agua.png"; return s.archivo(f, os.path.dirname(f)) if f.lower().endswith(pr.IMAGEN) else s.datos({}, 404)
             s.datos(dict(error="No existe"), 404)
         except (ConnectionError, BrokenPipeError): pass
         except Exception as e: s.datos(dict(error=str(e)), 400)
 
     def do_POST(s):
         try:
-            x = s.rfile.read(int(s.headers.get("Content-Length", 0)))
+            n = s.headers.get("Content-Length", "0"); s.close_connection = True
+            if not n.isdigit() or int(n) > TOPE: return s.datos(dict(error="Demasiado grande"), 413)
+            x = s.rfile.read(int(n)); s.close_connection = False
             if not s.local() or s.headers.get("X-TitanCut") != "1": return s.datos(dict(error="Solo local"), 403)
             f = POST.get(urlparse(s.path).path[5:])
             if not f: return s.datos(dict(error="No existe"), 404)
-            s.datos(f(json.loads(x or "{}")))
+            q = json.loads(x or "{}")
+            if not isinstance(q, dict): raise RuntimeError("Petición no válida")
+            s.datos(f(q))
         except ConnectionError: pass
         except Exception as e:
+            if isinstance(e, (KeyError, TypeError, IndexError, ValueError, AttributeError)): return s.datos(dict(error="Falta algún dato o no es válido."), 400)
             if not isinstance(e, RuntimeError): traceback.print_exc()
             s.datos(dict(error=str(e) if isinstance(e, RuntimeError) else f"Algo ha fallado: {e}"), 400)
 
 
 class Servidor(ThreadingHTTPServer):
     allow_reuse_address = False; daemon_threads = True
+    def handle_error(s, *a): pass
 
 
-def navegadores():
-    """Chrome, Edge o Brave: los tres saben abrir una web como si fuera un programa."""
-    try: import winreg
-    except ImportError: return
-    for n in ("msedge.exe", "chrome.exe", "brave.exe"):
-        for r in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-            try: f = winreg.QueryValue(r, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + n).strip('"')
-            except OSError: continue
-            if os.path.isfile(f): yield f
+def abierto():
+    try: socket.create_connection(("127.0.0.1", PUERTO), .4).close(); return True
+    except OSError: return False
 
 
-def ventana(url):
-    f = next(navegadores(), None)
-    if f: subprocess.Popen([f, "--app=" + url, "--window-size=1440,900"])
-    else: webbrowser.open(url)
+def mensaje(t):
+    print(t)
+    if os.name == "nt" and getattr(sys, "frozen", False):
+        import ctypes; ctypes.windll.user32.MessageBoxW(0, t, "TitanCut", 0x40)
+
+
+def escritorio(url):
+    """La ventana del programa (WebView2, que ya viene con Windows)."""
+    global VENTANA
+    import webview
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+    VENTANA = webview.create_window("TitanCut", url, width=1440, height=900, min_size=(1000, 640), background_color="#0c0c0d", text_select=True)
+    def cerrar():
+        if any(v.get("fase") for v in list(pr.vivo.values())): return VENTANA.create_confirmation_dialog("TitanCut", "Hay un vídeo a medias. Si cierras ahora, la exportación se pierde. ¿Cerrar?")
+        time.sleep(.1); return True
+    VENTANA.events.closing += cerrar; webview.start(private_mode=True, icon=AQUI + "/marca/icono.ico")
 
 
 def expandir(L, ext):
@@ -188,28 +221,41 @@ def esperar():
 
 
 def main():
+    if sys.stdout is None:      # programa instalado: no hay consola, se apunta en un registro
+        os.makedirs(pr.DATOS, exist_ok=True); sys.stdout = sys.stderr = open(os.path.join(pr.DATOS, "registro.txt"), "w", encoding="utf-8", buffering=1)
     if hasattr(sys.stdout, "reconfigure"): sys.stdout.reconfigure(encoding="utf-8")
-    if len(sys.argv) == 1 or sys.argv[1] == "--sin-ventana":
-        url = f"http://127.0.0.1:{PUERTO}/"
-        try: s = Servidor(("127.0.0.1", PUERTO), Web)
-        except OSError: print("TitanCut ya estaba abierto."); return ventana(url)
-        pr.arrancar(); print(f"TitanCut · by TitanKatya19\nAbierto en {url}\nNo cierres esta ventana mientras editas o exportas.", flush=True)
-        if len(sys.argv) == 1: ventana(url)
+    if len(sys.argv) == 1 or sys.argv[1] in ("--sin-ventana", "--navegador"):
+        try:
+            if abierto(): raise OSError
+            s = Servidor(("127.0.0.1", PUERTO), Web)
+        except OSError: return mensaje("TitanCut ya está abierto. Búscalo en la barra de tareas.")
+        pr.arrancar(); url = f"http://127.0.0.1:{PUERTO}/entrar?k={LLAVE}"
+        if len(sys.argv) == 1:
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+            try: return escritorio(url)
+            except ImportError: threading.Thread(target=s.shutdown).start(); print("Falta la ventana: abre TitanCut.bat otra vez para instalarla."); return
+        print("TitanCut · by TitanKatya19\nNo cierres esta ventana mientras editas o exportas.", flush=True)
+        if sys.argv[1] == "--navegador": webbrowser.open(url)
+        else: print(url, flush=True)
         try: s.serve_forever()
-        except KeyboardInterrupt: return
+        except KeyboardInterrupt: pass
+        return
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); z = a.add_subparsers(dest="que", required=True)
     n = z.add_parser("nuevo"); n.add_argument("archivos", nargs="+"); n.add_argument("--fondos", nargs="+", default=[]); n.add_argument("--formato", default="16:9"); n.add_argument("--ritmo", default="normal", choices=list(corte.RITMO)); n.add_argument("--nombre"); n.add_argument("--musica", action="store_true")
     z.add_parser("lista")
     for c in ("guion", "aplicar", "rotulo", "exportar"): z.add_parser(c).add_argument("id")
     z.choices["aplicar"].add_argument("plan"); z.choices["exportar"].add_argument("--maxima", action="store_true")
     for c in ("t", "texto", "color"): z.choices["rotulo"].add_argument(c)
+    v = z.add_parser("version"); v.add_argument("id"); v.add_argument("formato"); v.add_argument("--desde", type=float, default=0); v.add_argument("--largo", type=float, default=0)
     a = a.parse_args(); os.makedirs(pr.DIR, exist_ok=True)
+    if a.que not in ("lista", "guion") and abierto(): sys.exit("ERROR: cierra la ventana de TitanCut antes de usar este comando.")
     try:
         if a.que == "nuevo": p = pr.nuevo(a.nombre, expandir(a.archivos, pr.SONIDO if a.fondos else pr.VIDEO), expandir(a.fondos, pr.VIDEO), a.formato, dict(ritmo=a.ritmo, musica=a.musica)); esperar(); print("ID", p["id"]); print(pr.guion(pr.cargar(p["id"])))
         elif a.que == "lista": [print(p["id"], p["estado"], f"{p['dur']:.0f}s", p["nombre"]) for p in pr.lista()]
         elif a.que == "guion": print(pr.guion(pr.cargar(a.id)))
         elif a.que == "aplicar":
             plan = json.load(open(a.plan, encoding="utf-8")); p = pr.cambiar(a.id, lambda p: pr.aplicar(p, plan)); print(f"Listo: {corte.duracion(p['edicion']['clips']):.1f} s")
+        elif a.que == "version": p = pr.version(a.id, a.formato, a.desde, a.largo); esperar(); print("ID", p["id"])
         elif a.que == "rotulo": pr.encolar("rotulo", a.id, texto=a.texto, color=a.color, t=float(a.t)); esperar(); print("Rótulo listo")
         else: pr.encolar("exportar", a.id, maxima=a.maxima); esperar(); print(pr.cargar(a.id)["exportado"])
     except (RuntimeError, OSError, ValueError) as e: sys.exit(f"ERROR: {e}")
