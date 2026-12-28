@@ -19,6 +19,10 @@ V=$("$A/$C" version "$I" 9:16 | sed -n 's/^ID //p'); "$A/$C" exportar "$V"; S="$
 aviso "codificador: $(python -c 'from motor import medios; print(medios.codificador())')"
 
 python pruebas/ventana.py capturas/editor.png | tee "$T/w.txt"; aviso "ventana: $(tail -1 "$T/w.txt")"
-open --env TITANCUT_DATOS="$TITANCUT_DATOS" "$A"; sleep 12; screencapture -x capturas/app.png || true
-pgrep -f "TitanCut.app/Contents/MacOS/TitanCut" >/dev/null && lsof -nP -iTCP:8719 -sTCP:LISTEN | tail -1; aviso "la app instalada se abre"
-pkill -f "TitanCut.app/Contents/MacOS/TitanCut"
+/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" -c "Print LSBackgroundOnly" "$A/Contents/Info.plist" || true
+t=0; open --env TITANCUT_DATOS="$TITANCUT_DATOS" "$A"
+until curl -s -o /dev/null http://127.0.0.1:8719/ || [ $t -ge 60 ]; do sleep 2; t=$((t+2)); done; sleep 5
+screencapture -x capturas/app.png || true; ps -axo pid,etime,command | grep '[T]itanCut.app' || echo "no hay proceso"; echo "registro:"; cat "$TITANCUT_DATOS/registro.txt" || true
+[ $t -lt 60 ] || { echo "::error::la app no ha arrancado en 60 s"; exit 1; }
+aviso "la app instalada se abre en ~$t s: $(osascript -e 'tell application "System Events" to get name of every process whose visible is true' 2>/dev/null || echo '?')"
+pkill -f "TitanCut.app/Contents/MacOS/TitanCut" || true

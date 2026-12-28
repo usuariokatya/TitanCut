@@ -229,7 +229,7 @@ def esperar():
 
 
 def main():
-    if sys.stdout is None:      # programa instalado: no hay consola, se apunta en un registro
+    if sys.stdout is None or MAC and getattr(sys, "frozen", False) and len(sys.argv) == 1:      # programa instalado: no hay consola, se apunta en un registro
         os.makedirs(pr.DATOS, exist_ok=True); sys.stdout = sys.stderr = open(os.path.join(pr.DATOS, "registro.txt"), "w", encoding="utf-8", buffering=1)
     if hasattr(sys.stdout, "reconfigure"): sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) == 1 or sys.argv[1] in ("--sin-ventana", "--navegador"):

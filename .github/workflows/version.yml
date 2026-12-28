@@ -43,10 +43,15 @@ jobs:
       - run: python -m unittest discover pruebas
       - run: pyinstaller --noconfirm --distpath dist --workpath build instalador/titancut.spec
       - run: bash instalador/mac.sh
-      - name: Capturas
-        if: always()
+      - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: {name: capturas-mac, path: capturas/, retention-days: 3}
+        with: {path: capturas/editor.png, archive: false, retention-days: 3}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {path: capturas/app.png, archive: false, retention-days: 3}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {path: capturas/short.png, archive: false, retention-days: 3}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: {name: mac, path: dist/TitanCut-Mac.dmg, if-no-files-found: error, retention-days: 3}
   publicar:

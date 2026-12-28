@@ -14,5 +14,5 @@ t = COLLECT(v, c, a.binaries, a.datas, name="TitanCut", upx=False)
 if MAC:
     n = re.sub(r"^v", "", os.environ.get("VERSION", "")) or "0.0.0"
     BUNDLE(t, name="TitanCut.app", icon=ico, bundle_identifier="io.github.usuariokatya.titancut", version=n,
-           info_plist=dict(LSMinimumSystemVersion="14.0", NSHighResolutionCapable=True, CFBundleDevelopmentRegion="es", NSHumanReadableCopyright="TitanKatya19 · MIT",
+           info_plist=dict(CFBundleExecutable="TitanCut", LSBackgroundOnly=False, LSMinimumSystemVersion="14.0", NSHighResolutionCapable=True, CFBundleDevelopmentRegion="es", NSHumanReadableCopyright="TitanKatya19 · MIT",
                            NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True)))
