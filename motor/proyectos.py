@@ -1,5 +1,5 @@
 """Proyectos en disco y cola de trabajo: se preparan y exportan de uno en uno, también de noche."""
-import json, os, random, re, shutil, sys, threading, time, queue, traceback, uuid
+import json, math, os, random, re, shutil, sys, threading, time, queue, traceback, uuid
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from . import analisis, corte, exportar, medios, rotulos
@@ -104,7 +104,7 @@ def revisar(p, e):
         r["planos"] = []
         for x in e.get("planos") or v["planos"]:
             f = int(num(x.get("f"), 0, len(p["fondos"]) - 1, 0)); a, d = num(x.get("s"), 0, p["fondos"][f]["dur"], 0), num(x.get("d"), .1, 3600, 4)
-            r["planos"].append(dict(f=f, s=round(a, 3), d=round(d, 3), z=de(x.get("z"), ("no", "cerca", "lento"), "lento"), archivo=nombre_plano(f, a, d)))
+            r["planos"].append(dict(f=f, s=round(a, 3), d=round(d, 3), z=de(x.get("z"), ("no", "cerca", "lento"), "lento"), archivo=archivo_plano(p["id"], f, a, d, x.get("archivo"))))
     return r
 
 
@@ -120,6 +120,13 @@ def revisar_palabras(p, W):
 
 
 def nombre_plano(f, s, d): return f"plano_{f}_{int(round(s * 100))}_{int(round(d * 100))}.mp4"
+
+
+def archivo_plano(i, f, s, d, antes=None):
+    """Nombre del vídeo ligero de un plano. Se respeta el que ya tenía: al volver a redondear la duración podía salir otro y el plano se quedaba en negro."""
+    c = carpeta(i); n = nombre_plano(f, s, d); a, b = (int(round(x * 100)) for x in (s, d))
+    if not re.fullmatch(rf"plano_{f}_\d+_\d+\.mp4", str(antes or "")): antes = None
+    return next((x for x in (antes, n, *(f"plano_{f}_{a + u}_{b + v}.mp4" for u in (0, -1, 1) for v in (0, -1, 1))) if x and os.path.isfile(os.path.join(c, x))), n)
 
 
 def encolar(que, i, **k): vivo[i] = dict(fase="En cola", pct=0, que=que); cola.put((que, i, k))
@@ -141,7 +148,7 @@ def version(i, formato, desde=0, largo=0):
     if not C: raise RuntimeError("Desde ese punto no queda vídeo.")
     n = uuid.uuid4().hex[:10]; o, d = carpeta(i), carpeta(n); os.makedirs(d)
     for f in os.listdir(o):
-        if f.startswith(("audio_", "onda_", "ligera_", "plano_", "mini")) and ".tmp" not in f:
+        if f.startswith(("audio_", "onda_", "ligera_", "plano_", "tira_", "mini")) and ".tmp" not in f:
             try: os.link(os.path.join(o, f), os.path.join(d, f))      # mismo archivo, sin gastar disco
             except OSError: shutil.copyfile(os.path.join(o, f), os.path.join(d, f))
     vert = formato != "16:9"; R = [r for r in E["rotulos"] if desde <= r["t"] < fin]; E["clips"] = C; E["rotulos"] = []
@@ -152,6 +159,23 @@ def version(i, formato, desde=0, largo=0):
     guardar(p)
     for r in R: encolar("rotulo", n, t=round(r["t"] - desde, 3), k=rotulos.ficha(r.get("escena", "rotulo"), r.get("campos") or [r["texto"]], r["color"], r.get("fondo", True)))      # se rehacen a su medida
     return p
+
+
+turno_tiras = threading.Semaphore(2)
+
+
+def tira(i, f):
+    """Miniaturas de un vídeo ligero para la línea de tiempo: una imagen con 20 por fila, una cada max(1, dur/200) segundos (la misma cuenta que en app.js)."""
+    a = re.fullmatch(r"ligera_(\d+)\.mp4", f or ""); b = re.fullmatch(r"plano_\d+_\d+_(\d+)\.mp4", f or "")
+    if not a and not b: raise RuntimeError("Vídeo no válido")
+    d = carpeta(i); o, r = os.path.join(d, f), os.path.join(d, "tira_" + f[:-4] + ".jpg")
+    with turno_tiras:
+        if not os.path.exists(r):
+            if not os.path.isfile(o): raise RuntimeError("No existe")
+            dur = cargar(i)["medios"][int(a[1])]["dur"] if a else int(b[1]) / 100
+            paso = max(1, math.ceil(dur / 200)); n = int(dur / paso) + 1; tmp = r[:-4] + uuid.uuid4().hex[:6] + ".tmp.jpg"
+            medios.correr(["-skip_frame", "nokey", "-i", o, "-an", "-vf", f"fps=1/{paso}:round=near,scale=-2:60,tile=20x{math.ceil(n / 20)}", "-frames:v", "1", "-q:v", "5", tmp]); os.replace(tmp, r)
+    return r
 
 
 def planos_nuevos(p, clips, extra=1.12, progreso=lambda x: None):

@@ -80,7 +80,7 @@ En Mac instala Python desde [python.org](https://www.python.org/downloads/), abr
 
 ## Usarlo
 
-1. **Nuevo proyecto**, elige tus archivos y pulsa **Editar automáticamente**.
+1. Arrastra tus vídeos a la ventana, o pulsa **Nuevo proyecto** y elígelos. Después pulsa **Editar automáticamente**.
 2. Repasa el texto. Lo tachado está fuera del vídeo: pulsa una palabra para quitarla, recuperarla, corregirla o darle color.
 3. Ajusta en la línea de tiempo: arrastra los bordes de un clip, divídelo o cambia su zoom.
 4. **Exportar.** El vídeo queda en `Vídeos/TitanCut/exportados` (en Mac, `Películas/TitanCut/exportados`).

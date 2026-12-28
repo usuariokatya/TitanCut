@@ -101,6 +101,19 @@ class Ataques(unittest.TestCase):
             s = app.Servidor(("127.0.0.1", app.PUERTO + 1), app.Web); threading.Thread(target=s.serve_forever, daemon=True).start()
             c = http.client.HTTPConnection("127.0.0.1", app.PUERTO + 1, timeout=5); c.request("GET", "/"); c.getresponse().read(); self.assertRaises(OSError, app.Servidor, ("127.0.0.1", app.PUERTO + 1), app.Web); s.shutdown(); s.server_close(); c.close()
 
+    def test_miniaturas_y_arrastrar(self):
+        e, b, r = pide(f"/tira?id={self.id}&f=ligera_0.mp4"); self.assertEqual((e, b[:2]), (200, b"\xff\xd8")); self.assertEqual(pide(f"/tira?id={self.id}&f=ligera_0.mp4", llave=False)[0], 403)
+        for f in ("../../config.json", "proyecto.json", "audio_0.wav", "ligera_9.mp4", "ligera_0.mp4%00", "..%5cligera_0.mp4", ""): self.assertEqual(pide(f"/tira?id={self.id}&f={f}")[0], 400, f)
+        from webview.dom import _dnd_state as d; d["paths"][:] = [("a.mp4", "C:/a.mp4"), ("b.exe", "C:/b.exe")]; v = app.VENTANA
+        try:
+            app.VENTANA = object(); self.assertEqual(json.loads(pide("/api/soltados", {})[1])["rutas"], ["C:/a.mp4"]); self.assertEqual(d["paths"], [])
+        finally: app.VENTANA = v
+
+    def test_planos_no_se_pierden(self):
+        f = os.path.join(pr.carpeta(self.id), "plano_2_613331_285.mp4"); open(f, "w").close(); g = lambda a=None: pr.archivo_plano(self.id, 2, 6133.31, 2.855, a)
+        for a in ("plano_2_613331_285.mp4", "plano_2_613331_286.mp4", None, "../../config.json", "plano_2_613331_285.mp4/../x", 7): self.assertEqual(g(a), "plano_2_613331_285.mp4", a)
+        os.remove(f); self.assertRegex(g("../../config.json"), r"^plano_2_613331_28[56]\.mp4$")
+
     def test_version_corta(self):
         n = pr.version(self.id, "9:16", .5, 1); self.assertEqual(n["formato"], "9:16"); self.assertAlmostEqual(sum(c["e"] - c["s"] for c in n["edicion"]["clips"]), 1, places=2)
         self.assertEqual(pr.cargar(self.id)["formato"], "16:9"); self.assertRaises(RuntimeError, pr.version, self.id, "9:16", 500)

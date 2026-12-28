@@ -40,6 +40,16 @@ def elegir(tipo):
     return dict(rutas=json.loads(r.stdout or "[]"))
 
 
+def soltados(q):
+    """Rutas de lo que se acaba de arrastrar a la ventana. Las da el sistema a la ventana, no la página."""
+    from webview.dom import _dnd_state as d
+    for _ in range(20):
+        if d["paths"]: break
+        time.sleep(.1)
+    time.sleep(.1); r = [x[1] for x in d["paths"]]; d["paths"].clear()
+    return dict(rutas=[x for x in dict.fromkeys(r) if x.lower().endswith(pr.VIDEO + pr.SONIDO)] if VENTANA else [])
+
+
 def a_guardar(q):
     def f(p):
         if not p.get("edicion"): raise RuntimeError("Aún se está preparando.")
@@ -113,7 +123,7 @@ def a_olvidar(q):
     return dict(ok=1)
 
 
-POST = dict(elegir=lambda q: elegir(q["tipo"]), nuevo=lambda q: dict(id=pr.nuevo(q.get("nombre"), q["archivos"], q.get("fondos") or (), q["formato"], q.get("op"))["id"]), guardar=a_guardar, recortar=a_recortar, plano=a_plano,
+POST = dict(elegir=lambda q: elegir(q["tipo"]), soltados=soltados, nuevo=lambda q: dict(id=pr.nuevo(q.get("nombre"), q["archivos"], q.get("fondos") or (), q["formato"], q.get("op"))["id"]), guardar=a_guardar, recortar=a_recortar, plano=a_plano,
             exportar=a_exportar, rotulo=a_rotulo, aplicar=a_aplicar, version=a_version, abrir=a_abrir, reintentar=a_reintentar, olvidar=a_olvidar, borrar=lambda q: pr.papelera(q["id"]) or dict(ok=1))
 
 
@@ -161,10 +171,14 @@ class Web(BaseHTTPRequestHandler):
             if r == "/": return s.archivo(AQUI + "/web/index.html", AQUI + "/web")
             if r.startswith(("/web/", "/marca/")): return s.archivo(AQUI + r, os.path.join(AQUI, r.split("/")[1]))
             if r == "/api/proyectos": return s.datos(dict(proyectos=pr.lista(), blender=bool(rotulos.blender()), escenas=[dict(id=k, nombre=v[0], campos=v[1], color=v[2]) for k, v in rotulos.ESCENAS.items()]))
-            if r == "/api/proyecto": return s.datos(pr.cargar(q["id"]) | dict(vivo=pr.vivo.get(q["id"])))
+            if r == "/api/proyecto":
+                p = pr.cargar(q["id"])
+                for x in (p.get("edicion") or {}).get("planos") or []: x["archivo"] = pr.archivo_plano(p["id"], x["f"], x["s"], x["d"], x.get("archivo"))
+                return s.datos(p | dict(vivo=pr.vivo.get(q["id"])))
             if r == "/api/vivo": return s.datos(pr.vivo.get(q["id"]) or {})
             if r == "/api/guion": return s.datos(dict(texto=pr.guion(pr.cargar(q["id"]))))
             if r == "/media": return s.archivo(os.path.join(pr.carpeta(q["id"]), q["f"]), pr.carpeta(q["id"]))
+            if r == "/tira": return s.archivo(pr.tira(q["id"], q["f"]), pr.carpeta(q["id"]))
             if r == "/musica":
                 f = pr.cargar(q["id"])["edicion"]["musica"]["ruta"]; return s.archivo(f, os.path.dirname(f)) if f.lower().endswith(pr.SONIDO) else s.datos({}, 404)
             if r == "/marca-propia":
@@ -223,6 +237,8 @@ def escritorio(url):
                 from webview.platforms.cocoa import BrowserView; return bool(BrowserView.display_confirmation_dialog("Cerrar", "Cancelar", t))
             return VENTANA.create_confirmation_dialog("TitanCut", t)
         time.sleep(.1); return True
+    try: from webview.dom import _dnd_state; _dnd_state["num_listeners"] = 1      # que la ventana apunte las rutas de lo que se arrastra
+    except ImportError: pass
     VENTANA.events.closing += cerrar; webview.start(private_mode=True, **({} if MAC else dict(icon=AQUI + "/marca/icono.ico")))
 
 

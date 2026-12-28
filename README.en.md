@@ -43,7 +43,7 @@ GitHub builds the installers from this code. Their checksums are in `SHA256.txt`
 
 ## How to use it
 
-1. Click **Nuevo proyecto** (new project), choose your files and click **Editar automáticamente** (edit automatically).
+1. Drop your videos on the window, or click **Nuevo proyecto** (new project) and choose them. Then click **Editar automáticamente** (edit automatically).
 2. Check the text. Crossed-out words are not in the video. Click a word to remove, restore, correct or colour it.
 3. Adjust the timeline: drag clip edges, split clips or change their zoom.
 4. Click **Exportar** (export). The video is saved in `Videos/TitanCut/exportados` (`Movies/TitanCut/exportados` on Mac).
