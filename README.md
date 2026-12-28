@@ -4,7 +4,7 @@
 
 **Español** · [English](README.en.md)
 
-**Programa de escritorio gratis para Windows y Mac que hace la parte aburrida de editar.** Sirve para shorts y para vídeos horizontales. Le das tus grabaciones y te devuelve el vídeo cortado, con subtítulos, zooms, música y efectos. Después lo rematas tú en una línea de tiempo normal.
+**Programa de escritorio gratis para Windows (Mac, en pruebas) que hace la parte aburrida de editar.** Sirve para shorts y para vídeos horizontales. Le das tus grabaciones y te devuelve el vídeo cortado, con subtítulos, zooms, música y efectos. Después lo rematas tú en una línea de tiempo normal.
 
 Todo se procesa en tu PC: no se sube ningún vídeo, no hay cuentas y no hay cuotas.
 
@@ -48,11 +48,13 @@ Windows puede avisar de que «protegió su PC», porque el instalador no lleva u
 
 ### Mac
 
+> **En pruebas.** Si en Releases aún no aparece `TitanCut-Mac.dmg`, es que no ha pasado todas las pruebas.
+
 1. Descarga **`TitanCut-Mac.dmg`** desde [Releases](../../releases/latest), ábrelo y arrastra TitanCut a **Aplicaciones**.
 2. Ábrelo. La primera vez, macOS lo bloqueará porque no lleva la firma de pago de Apple.
 3. Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el aviso de TitanCut y pulsa **Abrir igualmente**. Solo pasa una vez.
 
-Los instaladores los fabrica GitHub a partir de este mismo código. Su huella está en `SHA256.txt`, por si quieres comprobarla.
+Los instaladores los fabrica GitHub a partir de este mismo código. Su huella está en `SHA256.txt` (la de Mac, en `SHA256-Mac.txt`), por si quieres comprobarla.
 
 ### Requisitos
 

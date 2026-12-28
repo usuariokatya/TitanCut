@@ -1,6 +1,6 @@
 ![TitanCut, by TitanKatya19](marca/portada.png)
 
-# TitanCut: free automatic video editor for Windows and Mac
+# TitanCut: free automatic video editor for Windows (Mac in testing)
 
 [Español](README.md) · **English**
 
@@ -35,11 +35,11 @@ Each animation takes about a minute on a computer with a graphics card, and you 
 
 **Windows 10 or 11 (64-bit).** Download `TitanCut-Instalador.exe` from [Releases](../../releases/latest) and open it. Windows may say it "protected your PC", because the installer has no paid signature. If you downloaded it from this page, choose **More info → Run anyway**.
 
-**Mac with Apple Silicon (M1 or later), macOS 14 or later.** Download `TitanCut-Mac.dmg` from [Releases](../../releases/latest) and drag TitanCut to **Applications**. The first time, macOS will block it because it has no paid Apple signature. Go to **System Settings → Privacy & Security** and click **Open Anyway**. Intel Macs are not supported.
+**Mac with Apple Silicon (M1 or later), macOS 14 or later.** In testing: if `TitanCut-Mac.dmg` is not in Releases yet, it has not passed every test. Download `TitanCut-Mac.dmg` from [Releases](../../releases/latest) and drag TitanCut to **Applications**. The first time, macOS will block it because it has no paid Apple signature. Go to **System Settings → Privacy & Security** and click **Open Anyway**. Intel Macs are not supported.
 
 You need about 3 GB of free space and 8 GB of memory (16 GB is better). Your first video downloads the speech model (1.6 GB, only once). After that it works offline. [Blender](https://www.blender.org/download/) is only needed for 3D animations.
 
-GitHub builds the installers from this code. Their checksums are in `SHA256.txt`.
+GitHub builds the installers from this code. Their checksums are in `SHA256.txt` (`SHA256-Mac.txt` for Mac).
 
 ## How to use it
 

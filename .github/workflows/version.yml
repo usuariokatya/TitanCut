@@ -56,16 +56,31 @@ jobs:
         with: {name: mac, path: dist/TitanCut-Mac.dmg, if-no-files-found: error, retention-days: 3}
   publicar:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, mac]
+    needs: windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: {path: x, pattern: "[wm]*", merge-multiple: true}
+        with: {name: windows, path: x}
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          cd x; sha256sum TitanCut-Instalador.exe TitanCut-Mac.dmg | tee SHA256.txt
-          gh release create "$VERSION" TitanCut-Instalador.exe TitanCut-Mac.dmg SHA256.txt --repo "$REPO" --title "TitanCut $VERSION" --generate-notes
+          cd x; sha256sum TitanCut-Instalador.exe | tee SHA256.txt
+          gh release create "$VERSION" TitanCut-Instalador.exe SHA256.txt --repo "$REPO" --title "TitanCut $VERSION" --generate-notes
+  publicar-mac:      # se añade a la misma versión cuando la prueba de Mac sale bien
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, publicar]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {name: mac, path: x}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd x; sha256sum TitanCut-Mac.dmg | tee SHA256-Mac.txt
+          gh release upload "$VERSION" TitanCut-Mac.dmg SHA256-Mac.txt --repo "$REPO"
