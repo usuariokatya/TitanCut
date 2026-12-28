@@ -1,47 +1,66 @@
 name: Probar y publicar
 on:
   push:
-    branches: [main]
+    branches: [main, "prueba-*"]
     tags: ["v*"]
   pull_request:
 permissions:
   contents: read
+env:
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.0' }}
 jobs:
-  probar:
+  windows:
     runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: {persist-credentials: false}
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: {python-version: "3.12"}
-      - run: pip install -r requirements.txt
-      - run: python -m unittest discover pruebas
-  instalador:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: probar
-    runs-on: windows-2022
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {persist-credentials: false}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt pyinstaller==6.22.3
-      - run: pyinstaller --noconfirm --distpath dist --workpath build instalador/titancut.spec
-      - run: dist\TitanCut\TitanCut-cli.exe lista
-      - name: Instalador
+      - run: python -m unittest discover pruebas
+      - if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
-          $v = "${{ github.ref_name }}".TrimStart("v")
+          pyinstaller --noconfirm --distpath dist --workpath build instalador/titancut.spec
+          dist\TitanCut\TitanCut-cli.exe lista
+          if ($LASTEXITCODE) { exit 1 }
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc "/DVersion=$v" instalador\titancut.iss
+          & $iscc "/DVersion=$("$env:VERSION".TrimStart('v'))" instalador\titancut.iss
           if ($LASTEXITCODE) { exit 1 }
-          $h = (Get-FileHash dist\TitanCut-Instalador.exe).Hash.ToLower()
-          "$h  TitanCut-Instalador.exe" | Out-File dist\TitanCut-Instalador.exe.sha256 -Encoding ascii
-      - name: Publicar
-        shell: pwsh
-        env:
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: windows, path: dist/TitanCut-Instalador.exe, if-no-files-found: error, retention-days: 3}
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt pyinstaller==6.22.3
+      - run: python -m unittest discover pruebas
+      - run: pyinstaller --noconfirm --distpath dist --workpath build instalador/titancut.spec
+      - run: bash instalador/mac.sh
+      - name: Capturas
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: capturas-mac, path: capturas/, retention-days: 3}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: mac, path: dist/TitanCut-Mac.dmg, if-no-files-found: error, retention-days: 3}
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {path: x, pattern: "[wm]*", merge-multiple: true}
+      - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/TitanCut-Instalador.exe dist/TitanCut-Instalador.exe.sha256 --repo "${{ github.repository }}" --title "TitanCut ${{ github.ref_name }}" --generate-notes
+          REPO: ${{ github.repository }}
+        run: |
+          cd x; sha256sum TitanCut-Instalador.exe TitanCut-Mac.dmg | tee SHA256.txt
+          gh release create "$VERSION" TitanCut-Instalador.exe TitanCut-Mac.dmg SHA256.txt --repo "$REPO" --title "TitanCut $VERSION" --generate-notes

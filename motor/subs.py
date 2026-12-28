@@ -4,13 +4,14 @@ from PIL import Image, ImageDraw, ImageFont
 
 COLOR = dict(rojo=(255, 66, 84), verde=(52, 211, 140), amarillo=(255, 210, 40), morado=(176, 132, 255), blanco=(255, 255, 255))
 TINTA = (17, 15, 24)
-FUENTES = {"titan": ["seguibl.ttf", "ariblk.ttf"], "impact": ["impact.ttf"], "arial": ["ariblk.ttf", "arialbd.ttf"]}
+FUENTES = {"titan": ["seguibl.ttf", "ariblk.ttf", "Arial Black.ttf"], "impact": ["impact.ttf", "Impact.ttf"], "arial": ["ariblk.ttf", "Arial Black.ttf", "arialbd.ttf"]}
+CARPETAS = [os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts"), "/System/Library/Fonts/Supplemental", "/Library/Fonts", ""]
 
 
 @functools.lru_cache(None)
 def fuente(n, z):
-    for f in FUENTES.get(n, FUENTES["titan"]) + ["arialbd.ttf", "DejaVuSans-Bold.ttf"]:
-        for p in (os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", f), f):
+    for f in FUENTES.get(n, FUENTES["titan"]) + ["arialbd.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf"]:
+        for p in (os.path.join(c, f) for c in CARPETAS):
             try: return ImageFont.truetype(p, z)
             except OSError: pass
     return ImageFont.load_default(z)

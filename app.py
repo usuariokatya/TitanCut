@@ -17,7 +17,7 @@ from motor import analisis, corte, medios, proyectos as pr, rotulos
 
 AQUI = os.path.dirname(os.path.abspath(__file__)); PUERTO = int(os.environ.get("TITANCUT_PUERTO", 8719))
 LLAVE = secrets.token_urlsafe(24)      # cambia cada vez que se abre: sin ella el servidor no responde a nadie
-VENTANA = None; TOPE = 30_000_000
+VENTANA = None; TOPE = 30_000_000; MAC = sys.platform == "darwin"
 CABECERAS = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin", "Cross-Origin-Opener-Policy": "same-origin",
              "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}
 TIPOS = {".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".webm": "video/webm", ".mp4": "video/mp4"}
@@ -82,7 +82,10 @@ def a_aplicar(q): p = pr.cambiar(q["id"], lambda p: pr.aplicar(p, q["plan"])); r
 
 def a_abrir(q):
     f = pr.cargar(q["id"]).get("exportado")
-    if f and os.path.exists(f): subprocess.Popen(["explorer", "/select,", os.path.normpath(f)]) if os.name == "nt" else webbrowser.open("file://" + os.path.dirname(f))
+    if f and os.path.exists(f):
+        if os.name == "nt": subprocess.Popen(["explorer", "/select,", os.path.normpath(f)])
+        elif MAC: subprocess.Popen(["open", "-R", os.path.abspath(f)])
+        else: webbrowser.open("file://" + os.path.dirname(f))
     return dict(ok=1)
 
 
@@ -187,18 +190,23 @@ def mensaje(t):
     print(t)
     if os.name == "nt" and getattr(sys, "frozen", False):
         import ctypes; ctypes.windll.user32.MessageBoxW(0, t, "TitanCut", 0x40)
+    elif MAC and getattr(sys, "frozen", False): subprocess.run(["osascript", "-e", "on run a", "-e", 'display dialog (item 1 of a) with title "TitanCut" buttons {"Vale"} default button 1', "-e", "end run", t], capture_output=True)
 
 
 def escritorio(url):
-    """La ventana del programa (WebView2, que ya viene con Windows)."""
+    """La ventana del programa (WebView2 en Windows, WebKit en Mac: los dos vienen con el sistema)."""
     global VENTANA
     import webview
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
     VENTANA = webview.create_window("TitanCut", url, width=1440, height=900, min_size=(1000, 640), background_color="#0c0c0d", text_select=True)
     def cerrar():
-        if any(v.get("fase") for v in list(pr.vivo.values())): return VENTANA.create_confirmation_dialog("TitanCut", "Hay un vídeo a medias. Si cierras ahora, la exportación se pierde. ¿Cerrar?")
+        if any(v.get("fase") for v in list(pr.vivo.values())):
+            t = "Hay un vídeo a medias. Si cierras ahora, la exportación se pierde. ¿Cerrar?"
+            if MAC:      # aquí ya estamos en el hilo de la ventana: el diálogo normal se quedaría esperándose a sí mismo
+                from webview.platforms.cocoa import BrowserView; return bool(BrowserView.display_confirmation_dialog("Cerrar", "Cancelar", t))
+            return VENTANA.create_confirmation_dialog("TitanCut", t)
         time.sleep(.1); return True
-    VENTANA.events.closing += cerrar; webview.start(private_mode=True, icon=AQUI + "/marca/icono.ico")
+    VENTANA.events.closing += cerrar; webview.start(private_mode=True, **({} if MAC else dict(icon=AQUI + "/marca/icono.ico")))
 
 
 def expandir(L, ext):
@@ -228,12 +236,12 @@ def main():
         try:
             if abierto(): raise OSError
             s = Servidor(("127.0.0.1", PUERTO), Web)
-        except OSError: return mensaje("TitanCut ya está abierto. Búscalo en la barra de tareas.")
+        except OSError: return mensaje("TitanCut ya está abierto. Busca su ventana.")
         pr.arrancar(); url = f"http://127.0.0.1:{PUERTO}/entrar?k={LLAVE}"
         if len(sys.argv) == 1:
             threading.Thread(target=s.serve_forever, daemon=True).start()
             try: return escritorio(url)
-            except ImportError: threading.Thread(target=s.shutdown).start(); print("Falta la ventana: abre TitanCut.bat otra vez para instalarla."); return
+            except ImportError: threading.Thread(target=s.shutdown).start(); print("Falta la ventana: abre TitanCut.bat (o TitanCut.command en Mac) otra vez para instalarla."); return
         print("TitanCut · by TitanKatya19\nNo cierres esta ventana mientras editas o exportas.", flush=True)
         if sys.argv[1] == "--navegador": webbrowser.open(url)
         else: print(url, flush=True)

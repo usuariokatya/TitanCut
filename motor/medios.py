@@ -1,5 +1,5 @@
 """Todo lo que habla con ffmpeg: leer archivos, copias ligeras, audio y ondas."""
-import functools, os, re, shutil, subprocess, wave
+import functools, os, re, shutil, subprocess, sys, wave
 import numpy as np
 
 OCULTA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -14,7 +14,7 @@ def ffmpeg():
         import imageio_ffmpeg
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
-        raise RuntimeError("No encuentro ffmpeg. Abre TitanCut con TitanCut.bat para que se instale solo.")
+        raise RuntimeError("No encuentro ffmpeg. Abre TitanCut con TitanCut.bat (TitanCut.command en Mac) para que se instale solo.")
 
 
 # Un «vídeo» trampa puede ser en realidad una lista que pide leer otros archivos o conectarse a internet.
@@ -65,20 +65,23 @@ def datos(ruta):
 @functools.lru_cache(None)
 def codificador():
     """El primer codificador por hardware que funcione de verdad en este PC; si no, libx264."""
-    for c in ("h264_nvenc", "h264_amf", "h264_qsv"):
+    for c in ("h264_videotoolbox",) if sys.platform == "darwin" else ("h264_nvenc", "h264_amf", "h264_qsv"):
         try:
-            correr(["-f", "lavfi", "-i", "color=black:s=640x360:d=0.2", "-pix_fmt", "yuv420p", "-c:v", c, "-f", "null", "-"])
+            correr(["-f", "lavfi", "-i", "color=black:s=640x360:d=0.2", "-pix_fmt", "yuv420p", *_ajustes(c, 20), "-f", "null", "-"])
             return c
         except RuntimeError: pass
     return "libx264"
 
 
-def calidad(q, maxima=False):
-    c = "libx264" if maxima else codificador()
+def calidad(q, maxima=False): return ["-c:v", "libx264", "-preset", "medium", "-crf", str(q)] if maxima else _ajustes(codificador(), q)
+
+
+def _ajustes(c, q):
+    if c == "h264_videotoolbox": return ["-c:v", c, "-q:v", str(round(100 - q * 1.7))]
     if c == "h264_nvenc": return ["-c:v", c, "-preset", "p5", "-rc", "vbr", "-cq", str(q), "-b:v", "0"]
     if c == "h264_amf": return ["-c:v", c, "-quality", "quality", "-rc", "cqp", "-qp_i", str(q), "-qp_p", str(q)]
     if c == "h264_qsv": return ["-c:v", c, "-global_quality", str(q)]
-    return ["-c:v", c, "-preset", "medium" if maxima else "veryfast", "-crf", str(q)]
+    return ["-c:v", c, "-preset", "veryfast", "-crf", str(q)]
 
 
 HDR = "zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv,"

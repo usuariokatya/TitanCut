@@ -8,12 +8,12 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _datos():
-    """Programa instalado: Vídeos/TitanCut. Desde el código: ./datos. Se puede cambiar en ~/.titancut.json"""
+    """Programa instalado: Vídeos/TitanCut (Películas/TitanCut en Mac). Desde el código: ./datos. Se puede cambiar en ~/.titancut.json"""
     if os.environ.get("TITANCUT_DATOS"): return os.environ["TITANCUT_DATOS"]
     try:
         with open(os.path.join(os.path.expanduser("~"), ".titancut.json"), encoding="utf-8") as f: return json.load(f)["datos"]
     except (OSError, ValueError, KeyError): pass
-    return os.path.join(os.path.expanduser("~"), "Videos", "TitanCut") if getattr(sys, "frozen", False) else os.path.join(RAIZ, "datos")
+    return os.path.join(os.path.expanduser("~"), "Movies" if sys.platform == "darwin" else "Videos", "TitanCut") if getattr(sys, "frozen", False) else os.path.join(RAIZ, "datos")
 
 
 DATOS = _datos()

@@ -12,8 +12,8 @@ def mat(c, emi=.35):
     if "Coat Weight" in I: I["Coat Weight"].default_value = .6
     return m
 font = None
-for f in ("seguibl.ttf", "ariblk.ttf", "impact.ttf"):
-    p = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", f)
+FW, FM = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts"), "/System/Library/Fonts/Supplemental"
+for p in (FW + "/seguibl.ttf", FW + "/ariblk.ttf", FW + "/impact.ttf", FM + "/Arial Black.ttf", FM + "/Impact.ttf"):
     if os.path.exists(p): font = bpy.data.fonts.load(p); break
 def letra(s, m, size=1.):
     c = bpy.data.curves.new("t", "FONT"); c.body = s; c.size = size; c.align_x = "CENTER"; c.align_y = "CENTER"; c.extrude = .11 * size; c.bevel_depth = .014 * size; c.offset = -.012 * size
