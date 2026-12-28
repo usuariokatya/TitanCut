@@ -150,7 +150,7 @@ def version(i, formato, desde=0, largo=0):
     if p["modo"] == "voz":
         Q = []; corta(E["planos"], lambda s: s["d"], lambda s, a, b: Q.append(dict(s, s=round(s["s"] + a, 3), d=round(b - a, 3)))); E["planos"] = [ligera_plano(n, p, s) for s in Q or E["planos"][-1:]]
     guardar(p)
-    for r in R: encolar("rotulo", n, texto=r["texto"], color=r["color"], t=round(r["t"] - desde, 3), d=r["d"])      # se rehacen a su medida
+    for r in R: encolar("rotulo", n, t=round(r["t"] - desde, 3), k=rotulos.ficha(r.get("escena", "rotulo"), r.get("campos") or [r["texto"]], r["color"], r.get("fondo", True)))      # se rehacen a su medida
     return p
 
 
@@ -220,15 +220,17 @@ def hacer(que, i, k):
     elif que == "exportar":
         p = cargar(i); f = salida(p); exportar.exportar(p, carpeta(i), f, k.get("maxima"), av); cambiar(i, lambda q: q.update(exportado=f))
     elif que == "rotulo":
-        p = cargar(i); W, H = exportar.FORMATO[p["formato"]]; n = "rotulo_" + uuid.uuid4().hex[:6]; av("Blender está haciendo el rótulo", 0)
-        rotulos.fabricar(k["texto"], k["color"], carpeta(i), n, W, H, k.get("d", 2.4), 30, lambda x: av("Blender está haciendo el rótulo", x))
-        r = dict(t=k["t"], d=k.get("d", 2.4), texto=k["texto"], color=k["color"], archivo=n + ".mov"); cambiar(i, lambda q: q["edicion"]["rotulos"].append(r))
+        p = cargar(i); W, H = exportar.FORMATO[p["formato"]]; n = "rotulo_" + uuid.uuid4().hex[:6]; q = k["k"]; s = f"Blender está haciendo «{rotulos.ESCENAS[q['escena']][0]}»"; av(s, 0)
+        rotulos.fabricar(q, carpeta(i), n, W, H, 30, lambda x: av(s, x)); r = dict(q, t=k["t"], archivo=n + ".mov"); cambiar(i, lambda q: q["edicion"]["rotulos"].append(r))
 
 
 def uno():
     """Siguiente trabajo de la cola. Un fallo se apunta en su proyecto y no para a los demás."""
     que, i, k = cola.get()
-    try: hacer(que, i, k); vivo.pop(i, None)
+    try:
+        hacer(que, i, k); quedan = [q[0] for q in list(cola.queue) if q[1] == i]
+        if quedan: vivo[i] = dict(fase=f"En cola: {len(quedan)} más", pct=0, que=quedan[0])
+        else: vivo.pop(i, None)
     except Exception as e:
         traceback.print_exc(); vivo[i] = dict(error=str(e), que=que)
         if que == "preparar":
@@ -287,3 +289,15 @@ def aplicar(p, plan):
         if n in D: q["k"] = D[n] if D[n] in rotulos.COLORES else "amarillo"
         if n in X: q["w"] = X[n] + (q["w"][-1] if q["w"][-1] in ",.?!" and X[n][-1:] not in ",.?!" else "")
     E["clips"] = C; return p
+
+
+def animaciones(p, plan):
+    """plan["animaciones"] = [{"frase": 3, "escena": "chat", "campos": [...], "color": "verde"}] -> [(segundo del montaje, ficha)]"""
+    P, r = p["palabras"], []; F = corte.frases(P)
+    for a in plan.get("animaciones") or []:
+        if not isinstance(a, dict) or not isinstance(a.get("frase"), int) or not 0 <= a["frase"] < len(F): raise RuntimeError(f"Animación sin una frase válida: {a}")
+        k = rotulos.ficha(a.get("escena"), a.get("campos") or [], a.get("color"), a.get("fondo", True)); q = P[F[a["frase"]][0]]; t = 0
+        for c in p["edicion"]["clips"]:
+            if c["m"] == q["m"] and c["s"] <= (q["s"] + q["e"]) / 2 < c["e"]: r.append((round(max(0, t + q["s"] - c["s"] - .1), 3), k)); break
+            t += c["e"] - c["s"]
+    r.sort(key=lambda x: x[0]); return [x for i, x in enumerate(r) if not i or x[0] >= r[i - 1][0] + r[i - 1][1]["d"] - .3][:40]      # sin pisarse

@@ -22,7 +22,7 @@
   <div id="herr"><button id="bPartir" title="S">Dividir</button><button id="bIni" title="Q">Cortar inicio</button><button id="bFin" title="W">Cortar final</button><button id="bBorrar" title="Supr">Borrar</button>
     <button id="bIzq" title="Mover antes">◀ Mover</button><button id="bDer" title="Mover después">Mover ▶</button>
     <label>Zoom del clip <select id="sZoom"><option value="no">Normal</option><option value="cerca">Cerca</option><option value="lento">Acercar lento</option></select></label>
-    <button id="bPlano" hidden>Otro plano</button><button data-d="rotulo">Rótulo 3D</button><span class="hueco"></span>
+    <button id="bPlano" hidden>Otro plano</button><button data-d="rotulo">Animación 3D</button><span class="hueco"></span>
     <label>Escala <input type="range" id="escala" min="0" max="100" value="20"></label></div>
   <div id="linea"><canvas id="tl" tabindex="0" aria-label="Línea de tiempo"></canvas><div id="scroll"><div></div></div></div>
 </section>
@@ -43,9 +43,10 @@
   <label class="opc"><input type="radio" name="cal" value="1"><b>Máxima</b><span>Usa el procesador. Tarda más y afina los detalles.</span></label>
   <div class="pie"><button value="no">Cancelar</button><button class="rojo" id="xOk" value="si">Exportar vídeo</button></div></form></dialog>
 
-<dialog id="d_rotulo"><form method="dialog"><h2>Rótulo 3D</h2><p class="tenue">Aparece donde está el cursor. Lo hace Blender y tarda alrededor de un minuto.</p>
-  <label class="campo">Texto<input id="rTexto" maxlength="60" placeholder="Error|común"></label><p class="tenue">Usa | para saltar de línea. La última línea lleva el color.</p>
-  <div class="colores" id="rColor"></div><div class="pie"><button value="no">Cancelar</button><button class="rojo" id="rOk" value="si">Crear rótulo</button></div></form></dialog>
+<dialog id="d_rotulo" class="ancho"><form method="dialog"><h2>Animación 3D</h2><p class="tenue">Aparece donde está el cursor. La hace Blender y tarda unos minutos; puedes seguir editando.</p>
+  <div id="rEsc"></div><div id="rCampos"></div>
+  <div class="fila"><div class="colores" id="rColor"></div><label id="rFondoL"><input type="checkbox" id="rFondo" checked> Teñir el vídeo de detrás</label></div>
+  <div class="pie"><button value="no">Cancelar</button><button class="rojo" id="rOk" value="si">Crear animación</button></div></form></dialog>
 
 <dialog id="d_version"><form method="dialog"><h2>Otra versión</h2><p>Crea una copia de este montaje en otro formato. El original no cambia.</p>
   <div class="fila"><label>Formato <select id="vFormato"><option value="9:16">Short vertical 9:16</option><option value="16:9">Horizontal 16:9</option><option>1:1</option><option>4:5</option></select></label>

@@ -16,11 +16,15 @@ Python está en `.venv\Scripts\python.exe` (en Mac, `.venv/bin/python`). Si no e
    - Voz en off: `python app.py nuevo "carpeta de voces" --fondos "carpeta de vídeos" --nombre "Título"`
 3. Lee el guion (`x` = frase ya quitada) y escribe `datos/plan.json`:
    ```json
-   {"quitar":[4], "poner":[7], "destacar":{"gratis":"verde","error":"rojo"}, "lento":[0], "corregir":{"faivem":"FiveM"}}
+   {"quitar":[4], "poner":[7], "destacar":{"gratis":"verde","error":"rojo"}, "lento":[0], "corregir":{"faivem":"FiveM"},
+    "animaciones":[{"frase":0,"escena":"titular","campos":["¡HOLA,","CHICOS!"]}, {"frase":8,"escena":"chat","campos":["ACCIÓN","/me saca la cartera"],"color":"verde"}]}
    ```
    Colores: rojo malo, verde bueno, amarillo atención, morado nombres. Una o dos palabras por frase importante.
 4. `python app.py aplicar ID datos/plan.json`
-5. Rótulos 3D, solo en los momentos clave (necesita Blender): `python app.py rotulo ID 12.5 "ERROR|COMÚN" rojo`. El segundo es el del vídeo ya montado.
+5. Animaciones 3D (necesita Blender, alrededor de un minuto cada una):
+   - `python app.py escenas` lista las que hay y sus textos, en orden. Van en `animaciones` del plan y empiezan al decirse esa frase.
+   - Una cada 10-15 segundos como mucho, en los momentos clave y con textos muy cortos. No repitas la misma seguida.
+   - Suelta, en un segundo del vídeo ya montado: `python app.py animar ID 12.5 prohibido "NUNCA DECIDAS" "POR EL OTRO" "/me lo desarma" "PROHIBIDO" --color rojo`.
 6. Para sacar un short de un vídeo horizontal: `python app.py version ID 9:16 --desde 12 --largo 60`. Da un ID nuevo.
 7. `python app.py exportar ID` y di dónde ha quedado. Para retoques a mano, que abran TitanCut.
 

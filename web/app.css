@@ -48,3 +48,5 @@ dialog h2{font:italic 28px/1 var(--d);margin:0 0 14px;letter-spacing:.4px}dialog
 #aviso{position:fixed;left:50%;bottom:214px;transform:translateX(-50%);background:#fff;color:#111;padding:10px 16px;border-radius:6px;font-weight:600;max-width:80vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}#aviso.on{opacity:1}#aviso.mal{background:var(--rojo);color:#fff}
 @media(max-width:1000px){#medio{grid-template-columns:200px minmax(0,1fr) 230px}#ajustes input[type=range]{width:90px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#rEsc{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:7px;max-height:264px;overflow:auto;margin:10px 0}#rEsc button{padding:0 0 5px;font-size:12px;white-space:normal;line-height:1.25;overflow:hidden}#rEsc img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;margin-bottom:5px}#rEsc [aria-pressed=true]{border-color:var(--rojo2);box-shadow:0 0 0 1px var(--rojo2)}
+#rCampos{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}#rCampos label:only-child{grid-column:1/-1}

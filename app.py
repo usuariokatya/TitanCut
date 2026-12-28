@@ -6,7 +6,8 @@
   python app.py lista                        proyectos
   python app.py guion ID                     frases numeradas (lo que lee Claude; x = ya quitada)
   python app.py aplicar ID plan.json         aplica las decisiones
-  python app.py rotulo ID SEGUNDO "TEXTO" COLOR
+  python app.py escenas                      animaciones 3D que hay y sus textos
+  python app.py animar ID SEGUNDO ESCENA "texto 1" "texto 2"...  [--color verde] [--sin-fondo]
   python app.py version ID 9:16 [--desde 12] [--largo 60]     el mismo montaje en otro formato
   python app.py exportar ID [--maxima]
 """
@@ -70,14 +71,28 @@ def a_exportar(q):
     pr.encolar("exportar", q["id"], maxima=bool(q.get("maxima"))); return dict(ok=1)
 
 
+def con_blender():
+    if not rotulos.blender(): raise RuntimeError("Para las animaciones 3D instala Blender (gratis, blender.org) y reinicia TitanCut.")
+
+
 def a_rotulo(q):
-    if not str(q["texto"]).strip(): raise RuntimeError("Escribe el texto del rótulo.")
-    if not rotulos.blender(): raise RuntimeError("Para los rótulos 3D instala Blender (gratis, blender.org) y reinicia TitanCut.")
+    k = rotulos.ficha(q["escena"], q["campos"], q.get("color"), q.get("fondo", True)); con_blender()
     if pr.vivo.get(q["id"], {}).get("fase"): raise RuntimeError("Este proyecto ya está trabajando.")
-    pr.encolar("rotulo", q["id"], texto=str(q["texto"])[:60], color=q["color"], t=round(pr.num(q["t"], 0, 1e5, 0), 3)); return dict(ok=1)
+    pr.cargar(q["id"]); pr.encolar("rotulo", q["id"], k=k, t=round(pr.num(q["t"], 0, 1e5, 0), 3)); return dict(ok=1)
 
 
-def a_aplicar(q): p = pr.cambiar(q["id"], lambda p: pr.aplicar(p, q["plan"])); return dict(clips=p["edicion"]["clips"], palabras=p["palabras"])
+def aplicar(i, plan):
+    """Cortes y colores al momento; las animaciones 3D quedan en cola."""
+    if not isinstance(plan, dict): raise RuntimeError("El plan no es válido.")
+    if plan.get("animaciones"): con_blender()
+    A = []
+    def f(p): pr.aplicar(p, plan); A.extend(pr.animaciones(p, plan))
+    p = pr.cambiar(i, f)
+    for t, k in A: pr.encolar("rotulo", i, k=k, t=t)
+    return p, len(A)
+
+
+def a_aplicar(q): p, n = aplicar(q["id"], q["plan"]); return dict(clips=p["edicion"]["clips"], palabras=p["palabras"], animaciones=n)
 
 
 def a_abrir(q):
@@ -145,7 +160,7 @@ class Web(BaseHTTPRequestHandler):
             if not s.local(): return s.datos(dict(error="Abre TitanCut desde su icono."), 403)
             if r == "/": return s.archivo(AQUI + "/web/index.html", AQUI + "/web")
             if r.startswith(("/web/", "/marca/")): return s.archivo(AQUI + r, os.path.join(AQUI, r.split("/")[1]))
-            if r == "/api/proyectos": return s.datos(dict(proyectos=pr.lista(), blender=bool(rotulos.blender())))
+            if r == "/api/proyectos": return s.datos(dict(proyectos=pr.lista(), blender=bool(rotulos.blender()), escenas=[dict(id=k, nombre=v[0], campos=v[1], color=v[2]) for k, v in rotulos.ESCENAS.items()]))
             if r == "/api/proyecto": return s.datos(pr.cargar(q["id"]) | dict(vivo=pr.vivo.get(q["id"])))
             if r == "/api/vivo": return s.datos(pr.vivo.get(q["id"]) or {})
             if r == "/api/guion": return s.datos(dict(texto=pr.guion(pr.cargar(q["id"]))))
@@ -251,20 +266,22 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); z = a.add_subparsers(dest="que", required=True)
     n = z.add_parser("nuevo"); n.add_argument("archivos", nargs="+"); n.add_argument("--fondos", nargs="+", default=[]); n.add_argument("--formato", default="16:9"); n.add_argument("--ritmo", default="normal", choices=list(corte.RITMO)); n.add_argument("--nombre"); n.add_argument("--musica", action="store_true")
     z.add_parser("lista")
-    for c in ("guion", "aplicar", "rotulo", "exportar"): z.add_parser(c).add_argument("id")
+    z.add_parser("escenas")
+    for c in ("guion", "aplicar", "animar", "exportar"): z.add_parser(c).add_argument("id")
     z.choices["aplicar"].add_argument("plan"); z.choices["exportar"].add_argument("--maxima", action="store_true")
-    for c in ("t", "texto", "color"): z.choices["rotulo"].add_argument(c)
+    r = z.choices["animar"]; r.add_argument("t", type=float); r.add_argument("escena"); r.add_argument("textos", nargs="+"); r.add_argument("--color"); r.add_argument("--sin-fondo", action="store_true")
     v = z.add_parser("version"); v.add_argument("id"); v.add_argument("formato"); v.add_argument("--desde", type=float, default=0); v.add_argument("--largo", type=float, default=0)
     a = a.parse_args(); os.makedirs(pr.DIR, exist_ok=True)
-    if a.que not in ("lista", "guion") and abierto(): sys.exit("ERROR: cierra la ventana de TitanCut antes de usar este comando.")
+    if a.que not in ("lista", "guion", "escenas") and abierto(): sys.exit("ERROR: cierra la ventana de TitanCut antes de usar este comando.")
     try:
         if a.que == "nuevo": p = pr.nuevo(a.nombre, expandir(a.archivos, pr.SONIDO if a.fondos else pr.VIDEO), expandir(a.fondos, pr.VIDEO), a.formato, dict(ritmo=a.ritmo, musica=a.musica)); esperar(); print("ID", p["id"]); print(pr.guion(pr.cargar(p["id"])))
         elif a.que == "lista": [print(p["id"], p["estado"], f"{p['dur']:.0f}s", p["nombre"]) for p in pr.lista()]
         elif a.que == "guion": print(pr.guion(pr.cargar(a.id)))
         elif a.que == "aplicar":
-            plan = json.load(open(a.plan, encoding="utf-8")); p = pr.cambiar(a.id, lambda p: pr.aplicar(p, plan)); print(f"Listo: {corte.duracion(p['edicion']['clips']):.1f} s")
+            plan = json.load(open(a.plan, encoding="utf-8")); p, n = aplicar(a.id, plan); esperar(); print(f"Listo: {corte.duracion(p['edicion']['clips']):.1f} s" + (f" y {n} animaciones" if n else ""))
         elif a.que == "version": p = pr.version(a.id, a.formato, a.desde, a.largo); esperar(); print("ID", p["id"])
-        elif a.que == "rotulo": pr.encolar("rotulo", a.id, texto=a.texto, color=a.color, t=float(a.t)); esperar(); print("Rótulo listo")
+        elif a.que == "escenas": [print(f"{k}: {' | '.join(c for c, _ in v[1])}   ({v[2]})") for k, v in rotulos.ESCENAS.items()]
+        elif a.que == "animar": k = rotulos.ficha(a.escena, a.textos, a.color, not a.sin_fondo); con_blender(); pr.cargar(a.id); pr.encolar("rotulo", a.id, k=k, t=a.t); esperar(); print(f"Animación lista ({k['d']} s)")
         else: pr.encolar("exportar", a.id, maxima=a.maxima); esperar(); print(pr.cargar(a.id)["exportado"])
     except (RuntimeError, OSError, ValueError) as e: sys.exit(f"ERROR: {e}")
 

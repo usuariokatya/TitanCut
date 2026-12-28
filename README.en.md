@@ -18,7 +18,7 @@ Everything runs on your computer: no uploads, no accounts, no subscription.
 - **Animated captions**, word by word, with key words in a coloured box. Three styles.
 - **Text-based editing:** delete a word from the transcript and it disappears from the video.
 - **Voice-over mode:** give it your voice and your gameplay clips, and it picks the brighter shots with more movement.
-- **3D titles** made with Blender.
+- **15 animated 3D scenes** made with Blender: headlines, a chat that types itself, keycaps, stamps, checklists, a breaking ID card, a subscribe button... Pick one and change the text.
 - **Zooms, sound effects, voice clean-up, and music** that gets quieter when you talk.
 - **Shorts and landscape from the same edit**, with one button.
 - **Your own watermark**, or none.
@@ -27,13 +27,17 @@ Everything runs on your computer: no uploads, no accounts, no subscription.
 |---|---|
 | ![Captions](docs/ejemplo_subtitulos.jpg) | ![3D title](docs/ejemplo_rotulo.jpg) |
 
+![TitanCut's 3D animations](docs/animaciones.jpg)
+
+Each animation takes about a minute on a computer with a graphics card, and you can keep editing meanwhile.
+
 ## Install
 
 **Windows 10 or 11 (64-bit).** Download `TitanCut-Instalador.exe` from [Releases](../../releases/latest) and open it. Windows may say it "protected your PC", because the installer has no paid signature. If you downloaded it from this page, choose **More info → Run anyway**.
 
 **Mac with Apple Silicon (M1 or later), macOS 14 or later.** Download `TitanCut-Mac.dmg` from [Releases](../../releases/latest) and drag TitanCut to **Applications**. The first time, macOS will block it because it has no paid Apple signature. Go to **System Settings → Privacy & Security** and click **Open Anyway**. Intel Macs are not supported.
 
-You need about 3 GB of free space and 8 GB of memory (16 GB is better). Your first video downloads the speech model (1.6 GB, only once). After that it works offline. [Blender](https://www.blender.org/download/) is only needed for 3D titles.
+You need about 3 GB of free space and 8 GB of memory (16 GB is better). Your first video downloads the speech model (1.6 GB, only once). After that it works offline. [Blender](https://www.blender.org/download/) is only needed for 3D animations.
 
 GitHub builds the installers from this code. Their checksums are in `SHA256.txt`.
 
@@ -43,7 +47,8 @@ GitHub builds the installers from this code. Their checksums are in `SHA256.txt`
 2. Check the text. Crossed-out words are not in the video. Click a word to remove, restore, correct or colour it.
 3. Adjust the timeline: drag clip edges, split clips or change their zoom.
 4. Click **Exportar** (export). The video is saved in `Videos/TitanCut/exportados` (`Movies/TitanCut/exportados` on Mac).
-5. **Short / horizontal** makes the other version, complete or only part of it.
+5. **Animación 3D** adds a 3D animation at the cursor.
+6. **Short / horizontal** makes the other version, complete or only part of it.
 
 Keys: Space plays, S splits, Q and W trim the start and end, Delete removes.
 
@@ -52,7 +57,7 @@ Keys: Space plays, S splits, Q and W trim the start and end, Delete removes.
 TitanCut works without AI subscriptions. If you use [Claude](https://claude.com/pricing), it can decide which sentences to cut and which words to highlight. It only reads the **text**, never the video, so it uses very few tokens.
 
 - **Any Claude account:** click **Pulir con Claude → Copiar encargo**, paste it into [claude.ai](https://claude.ai), then paste the answer back and click **Aplicar cambios**.
-- **Claude Pro (around $20 a month, includes Claude Code):** download the code, open `TitanCut.bat` (`TitanCut.command` on Mac) once to install it, close it, and open the folder in Claude Code. Then ask in your own words: *"Edit this video as a vertical short and add a red 3D title when I explain the mistake."*
+- **Claude Pro (around $20 a month, includes Claude Code):** download the code, open `TitanCut.bat` (`TitanCut.command` on Mac) once to install it, close it, and open the folder in Claude Code. Then ask in your own words: *"Edit this video as a vertical short and add a 3D animation when I explain the mistake."*
 
 ## Other languages
 

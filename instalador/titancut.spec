@@ -2,7 +2,7 @@
 import os, re, sys
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 R = os.path.dirname(SPECPATH)
-datos = [(R + "/web", "web"), (R + "/marca/*.png", "marca"), (R + "/marca/icono.ico", "marca"), (R + "/motor/titulo3d.py", "motor"), (R + "/LICENSE", "."), (R + "/LICENCIAS.md", "."), (R + "/CLAUDE.md", ".")]
+datos = [(R + "/web", "web"), (R + "/marca/*.png", "marca"), (R + "/marca/icono.ico", "marca"), (R + "/motor/titulo3d.py", "motor"), (R + "/motor/escenas3d.py", "motor"), (R + "/LICENSE", "."), (R + "/LICENCIAS.md", "."), (R + "/CLAUDE.md", ".")]
 datos += collect_data_files("faster_whisper") + collect_data_files("imageio_ffmpeg", include_py_files=False)
 a = Analysis([R + "/app.py"], pathex=[R], datas=datos, binaries=collect_dynamic_libs("ctranslate2"), hiddenimports=["faster_whisper", "ctranslate2"], excludes=["tkinter", "matplotlib", "torch", "tensorflow", "pytest"])
 z = PYZ(a.pure)

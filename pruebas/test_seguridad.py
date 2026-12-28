@@ -87,6 +87,15 @@ class Ataques(unittest.TestCase):
         for n in ("../../fuera", "CON", "a:b|c?", "...", 'x" & calc & "'):
             f = pr.salida(dict(nombre=n)); self.assertEqual(os.path.dirname(os.path.abspath(f)), os.path.abspath(pr.SALIDA), n); open(f, "wb").close(); self.assertTrue(os.path.isfile(f), n); os.remove(f)
 
+    def test_animaciones(self):
+        from motor import rotulos
+        for k, (n, F, c, d) in rotulos.ESCENAS.items():
+            q = rotulos.ficha(k, [x[1] for x in F]); self.assertTrue(1 < q["d"] < 12, k); self.assertEqual(q["color"], c); self.assertTrue(os.path.isfile(app.AQUI + f"/web/escenas/{k}.jpg"), k); self.assertGreater(rotulos.ficha(k, ["x"])["d"], 1)
+        q = rotulos.ficha("chat", ["a" * 999, "\n\x00 b", "sobra"], "../rojo"); self.assertEqual((len(q["campos"]), len(q["campos"][0]), q["color"]), (2, 60, "amarillo"))
+        for m in (("../x", ["a"]), ("chat", []), ("chat", "texto"), ("chat", ["", " "])): self.assertRaises(RuntimeError, rotulos.ficha, *m)
+        W = [dict(m=0, s=x, e=x + .3, w=t) for x, t in ((.1, "uno."), (1, "dos."), (2, "tres."))]; p = dict(palabras=W, edicion=dict(clips=[dict(m=0, s=0, e=.5), dict(m=0, s=1.9, e=2.9)]))
+        a = lambda f: dict(frase=f, escena="titular", campos=["x"]); self.assertEqual([t for t, _ in pr.animaciones(p, dict(animaciones=[a(2), a(1)]))], [.5]); self.assertEqual(len(pr.animaciones(p, dict(animaciones=[a(0), a(2)]))), 1); self.assertRaises(RuntimeError, pr.animaciones, p, dict(animaciones=[a(9)]))
+
     def test_version_corta(self):
         n = pr.version(self.id, "9:16", .5, 1); self.assertEqual(n["formato"], "9:16"); self.assertAlmostEqual(sum(c["e"] - c["s"] for c in n["edicion"]["clips"]), 1, places=2)
         self.assertEqual(pr.cargar(self.id)["formato"], "16:9"); self.assertRaises(RuntimeError, pr.version, self.id, "9:16", 500)

@@ -9,9 +9,9 @@ async function copia(x){try{await navigator.clipboard.writeText(x)}catch{const a
 const intenta=f=>async(...a)=>{try{return await f(...a)}catch(e){aviso(e.message,1)}};
 
 /* ================= inicio ================= */
-let P=null,blender=true;
+let P=null,blender=true,escenas=[];
 async function pintaLista(){
-  const d=await api("proyectos");blender=d.blender;const L=$("#lista");
+  const d=await api("proyectos");blender=d.blender;escenas=d.escenas;const L=$("#lista");
   if(!d.proyectos.length){L.replaceChildren(el("div",{className:"vacio"},el("h1",{},"Graba. Suelta. Listo."),el("p",{},"Elige tus vídeos y TitanCut quita los silencios y las tomas repetidas, pone los subtítulos y los zooms. Tú solo rematas."),el("button",{className:"rojo",onclick:abreNuevo},"Nuevo proyecto")));return}
   L.replaceChildren(...d.proyectos.map(p=>{
     const v=p.vivo&&p.vivo.fase,listo=p.estado=="listo",err=p.error||p.vivo&&p.vivo.error;
@@ -184,26 +184,29 @@ const abre=intenta(async id=>{const p=await api("proyecto?id="+id);ondas=await P
 async function cierra(){reproduce(false);await envia();pV.fin();pA?.fin();mus.removeAttribute("src");mus._u=0;P=null;document.title="TitanCut";$("#editor").hidden=true;$("#inicio").hidden=false;pintaLista()}
 $("#bVolver").onclick=intenta(cierra);
 $("#nombre").onchange=()=>guarda();
-let siguiendo=false;async function sigue(){if(siguiendo)return;siguiendo=true;const id=P.id;try{while(P&&P.id==id){const v=await api("vivo?id="+id);if(v.error){aviso(v.error,1);api("olvidar",{id});$("#guardado").textContent="";break}if(!v.fase){const p=await api("proyecto?id="+id),n=p.edicion.rotulos.filter(r=>!vistos.has(r.archivo));for(const r of n){vistos.add(r.archivo);if(!E.rotulos.some(x=>x.archivo==r.archivo))E.rotulos.push(r)}if(n.length){pinta();aviso("Rótulo listo")}else if(p.exportado!=P.exportado){P.exportado=p.exportado;aviso("Exportado: "+base(p.exportado));api("abrir",{id})}$("#guardado").textContent="";break}
+let siguiendo=false;async function sigue(){if(siguiendo)return;siguiendo=true;const id=P.id;try{while(P&&P.id==id){const v=await api("vivo?id="+id);if(v.error){aviso(v.error,1);api("olvidar",{id});$("#guardado").textContent="";break}if(!v.fase){const p=await api("proyecto?id="+id),n=p.edicion.rotulos.filter(r=>!vistos.has(r.archivo));for(const r of n){vistos.add(r.archivo);if(!E.rotulos.some(x=>x.archivo==r.archivo))E.rotulos.push(r)}if(n.length){pinta();aviso("Animación lista")}else if(p.exportado!=P.exportado){P.exportado=p.exportado;aviso("Exportado: "+base(p.exportado));api("abrir",{id})}$("#guardado").textContent="";break}
       $("#guardado").textContent=`${v.fase} · ${Math.round(v.pct*100)} %`;await new Promise(r=>setTimeout(r,700))}}catch(e){aviso(e.message,1)}siguiendo=false}
 
-$$("[data-d]").forEach(b=>b.onclick=()=>{const d=b.dataset.d;if(P)reproduce(false);if(d=="exportar")$("#xInfo").textContent=`${min(total)} en ${FMT[P.formato].join(" × ")}, ${E.clips.length} clips.`;if(d=="rotulo"&&!blender)return aviso("Para los rótulos 3D instala Blender (gratis, blender.org) y reinicia TitanCut.",1);if(d=="version")$("#vFormato").value=P.formato=="16:9"?"9:16":"16:9";if(d=="claude"){$("#cErr").textContent="";$("#cResp").value="";$("#cTam").textContent="";}$("#d_"+d).showModal()});
+$$("[data-d]").forEach(b=>b.onclick=()=>{const d=b.dataset.d;if(P)reproduce(false);if(d=="exportar")$("#xInfo").textContent=`${min(total)} en ${FMT[P.formato].join(" × ")}, ${E.clips.length} clips.`;if(d=="rotulo"&&!blender)return aviso("Para las animaciones 3D instala Blender (gratis, blender.org) y reinicia TitanCut.",1);if(d=="rotulo")eligeEsc(esc3);if(d=="version")$("#vFormato").value=P.formato=="16:9"?"9:16":"16:9";if(d=="claude"){$("#cErr").textContent="";$("#cResp").value="";$("#cTam").textContent="";}$("#d_"+d).showModal()});
 $("#xOk").onclick=intenta(async()=>{await envia();await api("exportar",{id:P.id,maxima:$("[name=cal]:checked").value=="1"});sigue()});
+let esc3="titular";function eligeEsc(id){const s=escenas.find(x=>x.id==id);if(!s)return;const otra=esc3!=id||!$("#rCampos").children.length;esc3=id;
+  $("#rEsc").replaceChildren(...escenas.map(x=>{const b=el("button",{type:"button",onclick:()=>eligeEsc(x.id)},el("img",{src:`/web/escenas/${x.id}.jpg`,alt:""}),x.nombre);b.setAttribute("aria-pressed",x.id==id);return b}));$("#rFondoL").hidden=id=="rotulo";
+  if(otra){rc=s.color;pc();$("#rCampos").replaceChildren(...s.campos.map(([n,ej])=>el("label",{className:"campo"},n,el("input",{maxLength:60,value:ej}))))}}
 let rc="amarillo";const rC=$("#rColor"),pc=()=>rC.replaceChildren(...Object.keys(COL).map(k=>{const b=el("button",{type:"button",className:"col",title:k,onclick:()=>{rc=k;pc()}});b.style.background=COL[k];b.setAttribute("aria-label",k);b.setAttribute("aria-pressed",k==rc);return b}));pc();
-$("#rOk").onclick=intenta(async()=>{await envia();await api("rotulo",{id:P.id,texto:$("#rTexto").value,color:rc,t});sigue()});
+$("#rOk").onclick=intenta(async()=>{await envia();await api("rotulo",{id:P.id,escena:esc3,campos:$$("#rCampos input").map(x=>x.value),color:rc,fondo:$("#rFondo").checked,t});sigue()});
 $("#vOk").onclick=intenta(async()=>{await envia();const l=+$("#vLargo").value,r=await api("version",{id:P.id,formato:$("#vFormato").value,desde:l?t:0,largo:l});await cierra();await abre(r.id);aviso("Versión creada")});
-const ENCARGO=`Eres mi editor de vídeo. Abajo tienes el guion transcrito, una frase numerada por línea; la x tras el número indica que ya está quitada.
+const encargo=()=>`Eres mi editor de vídeo. Abajo tienes el guion transcrito, una frase numerada por línea; la x tras el número indica que ya está quitada.
 Devuelve SOLO un JSON, sin explicación, con lo que cambiarías:
-{"quitar":[números],"poner":[números],"destacar":{"palabra":"rojo|verde|amarillo|morado"},"lento":[números],"corregir":{"mal transcrita":"bien"}}
+{"quitar":[números],"poner":[números],"destacar":{"palabra":"rojo|verde|amarillo|morado"},"lento":[números],"corregir":{"mal transcrita":"bien"}${blender?',"animaciones":[{"frase":número,"escena":"nombre","campos":["texto"],"color":"opcional"}]':""}}
 - quitar: repeticiones, frases a medias, relleno que no aporta. Si hay dos tomas, deja la mejor.
 - poner: frases quitadas por error.
 - destacar: entre 1 y 2 palabras clave por frase importante (rojo malo, verde bueno, amarillo atención, morado nombres).
 - lento: las pocas frases que merecen un acercamiento lento.
 - corregir: solo errores claros de transcripción, palabra a palabra.
-
+${blender?"- animaciones: una cada 10-15 segundos como mucho, solo en momentos clave y con textos muy cortos. Empieza al decirse esa frase. Escenas y sus campos, en orden:\n"+escenas.map(s=>`  ${s.id}: ${s.campos.map(c=>c[0]).join(" | ")}`).join("\n")+"\n":""}
 GUION
 `;
-$("#cCopiar").onclick=intenta(async()=>{await envia();const x=ENCARGO+(await api("guion?id="+P.id)).texto;await copia(x);$("#cTam").textContent=`Copiado: unos ${Math.ceil(x.length/3.3/100)*100} tokens`});
-$("#cOk").onclick=async()=>{try{const x=$("#cResp").value,a=x.indexOf("{"),b=x.lastIndexOf("}");let plan;try{plan=JSON.parse(x.slice(a,b+1))}catch{throw Error("Eso no parece la respuesta de Claude. Pega el texto que va de { a }.")}await envia();const r=await api("aplicar",{id:P.id,plan});cambia(()=>{E.clips=r.clips;W=r.palabras});$("#d_claude").close();aviso("Cambios aplicados. Con Deshacer vuelves atrás.")}catch(e){$("#cErr").textContent=e.message}};
+$("#cCopiar").onclick=intenta(async()=>{await envia();const x=encargo()+(await api("guion?id="+P.id)).texto;await copia(x);$("#cTam").textContent=`Copiado: unos ${Math.ceil(x.length/3.3/100)*100} tokens`});
+$("#cOk").onclick=async()=>{try{const x=$("#cResp").value,a=x.indexOf("{"),b=x.lastIndexOf("}");let plan;try{plan=JSON.parse(x.slice(a,b+1))}catch{throw Error("Eso no parece la respuesta de Claude. Pega el texto que va de { a }.")}await envia();const r=await api("aplicar",{id:P.id,plan});cambia(()=>{E.clips=r.clips;W=r.palabras});$("#d_claude").close();aviso(r.animaciones?`Cambios aplicados. Blender hará ${r.animaciones} animaciones.`:"Cambios aplicados. Con Deshacer vuelves atrás.");if(r.animaciones)sigue()}catch(e){$("#cErr").textContent=e.message}};
 $("#redes").append(...[["Instagram @katyaaath","https://instagram.com/katyaaath"],["TikTok @TitanKatya19","https://www.tiktok.com/@TitanKatya19"],["Twitch TitanKatya19","https://www.twitch.tv/TitanKatya19"],["Kick TitanKatya19","https://kick.com/TitanKatya19"]].map(([n,u])=>el("a",{href:u,target:"_blank",rel:"noopener"},n)));
 pintaLista().catch(e=>aviso(e.message,1));
