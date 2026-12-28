@@ -96,6 +96,11 @@ class Ataques(unittest.TestCase):
         W = [dict(m=0, s=x, e=x + .3, w=t) for x, t in ((.1, "uno."), (1, "dos."), (2, "tres."))]; p = dict(palabras=W, edicion=dict(clips=[dict(m=0, s=0, e=.5), dict(m=0, s=1.9, e=2.9)]))
         a = lambda f: dict(frase=f, escena="titular", campos=["x"]); self.assertEqual([t for t, _ in pr.animaciones(p, dict(animaciones=[a(2), a(1)]))], [.5]); self.assertEqual(len(pr.animaciones(p, dict(animaciones=[a(0), a(2)]))), 1); self.assertRaises(RuntimeError, pr.animaciones, p, dict(animaciones=[a(9)]))
 
+    def test_cerrar_y_reabrir(self):
+        for _ in range(3):
+            s = app.Servidor(("127.0.0.1", app.PUERTO + 1), app.Web); threading.Thread(target=s.serve_forever, daemon=True).start()
+            c = http.client.HTTPConnection("127.0.0.1", app.PUERTO + 1, timeout=5); c.request("GET", "/"); c.getresponse().read(); self.assertRaises(OSError, app.Servidor, ("127.0.0.1", app.PUERTO + 1), app.Web); s.shutdown(); s.server_close(); c.close()
+
     def test_version_corta(self):
         n = pr.version(self.id, "9:16", .5, 1); self.assertEqual(n["formato"], "9:16"); self.assertAlmostEqual(sum(c["e"] - c["s"] for c in n["edicion"]["clips"]), 1, places=2)
         self.assertEqual(pr.cargar(self.id)["formato"], "16:9"); self.assertRaises(RuntimeError, pr.version, self.id, "9:16", 500)

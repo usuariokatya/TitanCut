@@ -192,7 +192,7 @@ class Web(BaseHTTPRequestHandler):
 
 
 class Servidor(ThreadingHTTPServer):
-    allow_reuse_address = False; daemon_threads = True
+    allow_reuse_address = os.name != "nt"; daemon_threads = True      # en Mac, sin esto no deja reabrir hasta pasados un par de minutos
     def handle_error(s, *a): pass
 
 

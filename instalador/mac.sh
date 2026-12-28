@@ -24,5 +24,5 @@ t=0; open --env TITANCUT_DATOS="$TITANCUT_DATOS" "$A"
 until curl -s -o /dev/null http://127.0.0.1:8719/ || [ $t -ge 60 ]; do sleep 2; t=$((t+2)); done; sleep 5
 screencapture -x capturas/app.png || true; ps -axo pid,etime,command | grep '[T]itanCut.app' || echo "no hay proceso"; echo "registro:"; cat "$TITANCUT_DATOS/registro.txt" || true
 [ $t -lt 60 ] || { echo "::error::la app no ha arrancado en 60 s"; exit 1; }
-aviso "la app instalada se abre en ~$t s: $(osascript -e 'tell application "System Events" to get name of every process whose visible is true' 2>/dev/null || echo '?')"
+aviso "la app instalada se abre en ~$t s"
 pkill -f "TitanCut.app/Contents/MacOS/TitanCut" || true
