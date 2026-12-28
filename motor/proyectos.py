@@ -1,0 +1,206 @@
+"""Proyectos en disco y cola de trabajo: se preparan y exportan de uno en uno, también de noche."""
+import json, os, random, re, shutil, threading, time, queue, traceback, uuid
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np
+from . import analisis, corte, exportar, medios, rotulos
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATOS = os.environ.get("TITANCUT_DATOS") or os.path.join(RAIZ, "datos")
+DIR, SALIDA = os.path.join(DATOS, "proyectos"), os.path.join(DATOS, "exportados")
+candado = threading.RLock(); cola = queue.Queue(); vivo = {}      # vivo[id] = {fase, pct, error}
+VIDEO = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mts", ".ts"); SONIDO = (".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac", ".opus")
+
+
+def config():
+    c = dict(musica="", modelo="turbo", idioma="es", vocabulario="")
+    try: c.update(json.load(open(os.path.join(DATOS, "config.json"), encoding="utf-8")))
+    except FileNotFoundError: pass
+    return c
+
+
+def carpeta(i):
+    if not re.fullmatch(r"[a-z0-9]{10}", i or ""): raise RuntimeError("Proyecto no válido")
+    return os.path.join(DIR, i)
+
+
+def cargar(i):
+    with candado, open(os.path.join(carpeta(i), "proyecto.json"), encoding="utf-8") as f: return json.load(f)
+
+
+def guardar(p):
+    with candado:
+        f = os.path.join(carpeta(p["id"]), "proyecto.json")
+        with open(f + ".tmp", "w", encoding="utf-8") as h: json.dump(p, h, ensure_ascii=False)
+        os.replace(f + ".tmp", f)
+
+
+def cambiar(i, fn):
+    with candado: p = cargar(i); fn(p); guardar(p); return p
+
+
+def lista():
+    r = []
+    for i in os.listdir(DIR) if os.path.isdir(DIR) else []:
+        try: p = cargar(i)
+        except (OSError, ValueError, RuntimeError): continue
+        r.append(dict(id=i, nombre=p["nombre"], creado=p["creado"], formato=p["formato"], modo=p["modo"], estado=p["estado"], error=p.get("error"), exportado=p.get("exportado"),
+                      dur=corte.duracion(p["edicion"]["clips"]) if p.get("edicion") else 0, bruto=sum(m["dur"] for m in p["medios"]), mini=os.path.exists(os.path.join(DIR, i, "mini.jpg")), vivo=vivo.get(i)))
+    return sorted(r, key=lambda p: -p["creado"])
+
+
+def musica_al_azar():
+    c = config()["musica"] or os.path.join(DATOS, "musica")
+    f = [os.path.join(c, x) for x in os.listdir(c) if x.lower().endswith(SONIDO)] if os.path.isdir(c) else []
+    return random.choice(f) if f else ""
+
+
+def nuevo(nombre, archivos, fondos=(), formato="16:9", op=None):
+    """Con `fondos` es modo voz en off: `archivos` son las voces y `fondos` los vídeos de los que salen los planos."""
+    op = op or {}
+    if not archivos: raise RuntimeError("Elige al menos un archivo.")
+    if formato not in exportar.FORMATO: raise RuntimeError("Formato no válido")
+    M = [medios.datos(a) for a in archivos]; F = [medios.datos(a) for a in fondos]
+    for m in (F if fondos else M):
+        if not m["video"]: raise RuntimeError(f"{m['nombre']} no tiene imagen. Si es una grabación de voz, usa el modo «Voz en off».")
+    if fondos and not any(m["audio"] for m in M): raise RuntimeError("Las voces no tienen sonido.")
+    i = uuid.uuid4().hex[:10]; os.makedirs(carpeta(i))
+    p = dict(id=i, nombre=(nombre or "").strip()[:80] or os.path.splitext(M[0]["nombre"])[0], creado=time.time(), modo="voz" if fondos else "camara", formato=formato, medios=M, fondos=F,
+             op=dict(cortar=True, ritmo="normal", tomas=True, subs=True, estilo="titan", zooms=True, fx=True, musica=False, marca=True) | op, palabras=[], edicion=None, estado="cola")
+    guardar(p); encolar("preparar", i); return p
+
+
+def encolar(que, i, **k): vivo[i] = dict(fase="En cola", pct=0, que=que); cola.put((que, i, k))
+
+
+def planos_nuevos(p, clips, extra=1.12, progreso=lambda x: None):
+    total = corte.duracion(clips) * extra + 3
+    return analisis.planos(p["fondos"], corte.tiempos_plano(clips, total, len(clips)), progreso)
+
+
+def ligera_plano(i, p, s):
+    """Copia ligera de un plano de fondo para la vista previa."""
+    n = f"plano_{s['f']}_{int(s['s'] * 100)}_{int(s['d'] * 100)}.mp4"; f = os.path.join(carpeta(i), n)
+    if not os.path.exists(f):
+        m = p["fondos"][s["f"]]; tmp = f[:-4] + ".tmp.mp4"
+        medios.correr(["-ss", str(s["s"]), "-t", str(s["d"] + .3), "-i", m["ruta"], "-an", "-vf", (medios.HDR if m["hdr"] else "") + "fps=30,scale=w='if(gt(iw,ih),-2,540)':h='if(gt(iw,ih),540,-2)',format=yuv420p",
+                       "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27", "-g", "10", "-movflags", "+faststart", tmp]); os.replace(tmp, f)
+    s["archivo"] = n; return s
+
+
+def auto(p, E=None):
+    """Clips automáticos a partir de lo ya transcrito (instantáneo, no vuelve a escuchar)."""
+    E = E or [medios.energia(medios.leer(os.path.join(carpeta(p["id"]), f"audio_{m}.wav"))) for m in range(len(p["medios"]))]
+    D = [m["dur"] for m in p["medios"]]; o = p["op"]
+    c = corte.cortar(p["palabras"], E, D, o["ritmo"], o["tomas"]) if o["cortar"] else [dict(m=i, s=0, e=round(d, 3)) for i, d in enumerate(D)]
+    if o["zooms"] and p["modo"] == "camara": c = corte.respirar(c, p["palabras"])
+    return corte.zooms(c, p["palabras"])
+
+
+def preparar(i, av):
+    p = cargar(i); d = carpeta(i); c = config(); n = len(p["medios"]); E = []; P = []
+    for m, med in enumerate(p["medios"]):
+        w = f"{d}/audio_{m}.wav"; b = m / n; av("Sacando el audio", b * .8)
+        if not os.path.exists(w): medios.audio(med, w[:-4] + ".tmp.wav"); os.replace(w[:-4] + ".tmp.wav", w)
+        en = medios.energia(medios.leer(w)); E.append(en)
+        v = en[:len(en) // 2 * 2].reshape(-1, 2).max(1); (np.clip((v + 55) / 50, 0, 1) * 255).astype(np.uint8).tofile(f"{d}/onda_{m}.bin")      # 50 puntos/s
+        if p["modo"] == "camara" and not os.path.exists(f"{d}/ligera_{m}.mp4"):
+            medios.ligera(med, f"{d}/ligera_{m}.tmp.mp4", lambda x: av("Preparando la vista previa", (b + x * .3 / n) * .8)); os.replace(f"{d}/ligera_{m}.tmp.mp4", f"{d}/ligera_{m}.mp4")
+        av("Escuchando y transcribiendo", (b + .3 / n) * .8)
+        P += analisis.transcribir(w, m, c["modelo"], c["idioma"], c["vocabulario"], lambda x: av("Escuchando y transcribiendo", (b + (.3 + x * .7) / n) * .8))
+    for q in P:
+        k = corte.color(q["w"])
+        if k: q["k"] = k
+    p["palabras"] = P; av("Cortando silencios y tomas repetidas", .82); clips = auto(p, E); o = p["op"]; vert = p["formato"] != "16:9"
+    if not clips: raise RuntimeError("No he encontrado nada aprovechable en el audio.")
+    ed = dict(clips=clips, fps=30, zooms=o["zooms"], fx=o["fx"], mejorar=True, relleno="llenar", rotulos=[], subs=dict(si=o["subs"], estilo=o["estilo"], fuente="titan", tam=.075 if vert else .061, y=.72 if vert else .9, mayus=o["estilo"] == "titan", color="amarillo"),
+              musica=dict(si=bool(o["musica"]), ruta=musica_al_azar() if o["musica"] else "", vol=.12), marca=dict(si=o["marca"], ruta="", pos="ad", tam=.2, op=.75))
+    if ed["musica"]["si"] and not ed["musica"]["ruta"]: ed["musica"]["si"] = False
+    if p["modo"] == "voz":
+        s = planos_nuevos(p, clips, progreso=lambda x: av("Buscando los mejores planos", .83 + x * .1))
+        with ThreadPoolExecutor(3) as ex: ed["planos"] = list(ex.map(lambda q: ligera_plano(i, p, q), s))
+    ori = (f"{d}/ligera_{clips[0]['m']}.mp4", clips[0]["s"] + .5) if p["modo"] == "camara" else (f"{d}/{ed['planos'][0]['archivo']}", .5)
+    medios.correr(["-ss", str(ori[1]), "-i", ori[0], "-frames:v", "1", "-vf", "scale=480:-2", f"{d}/mini.jpg"])
+    cambiar(i, lambda q: q.update(palabras=P, edicion=ed, estado="listo", error=None))
+
+
+def salida(p):
+    os.makedirs(SALIDA, exist_ok=True); b = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", p["nombre"]).strip(" .") or "video"; f = os.path.join(SALIDA, b + ".mp4"); k = 2
+    while os.path.exists(f): f = os.path.join(SALIDA, f"{b} ({k}).mp4"); k += 1
+    return f
+
+
+def hacer(que, i, k):
+    ult = [0]
+    def av(fase, x):
+        vivo[i] = dict(fase=fase, pct=round(x, 3), que=que)
+    if que == "preparar": cambiar(i, lambda p: p.update(estado="preparando")); preparar(i, av)
+    elif que == "exportar":
+        p = cargar(i); f = salida(p); exportar.exportar(p, carpeta(i), f, k.get("maxima"), av); cambiar(i, lambda q: q.update(exportado=f))
+    elif que == "rotulo":
+        p = cargar(i); W, H = exportar.FORMATO[p["formato"]]; n = "rotulo_" + uuid.uuid4().hex[:6]; av("Blender está haciendo el rótulo", 0)
+        rotulos.fabricar(k["texto"], k["color"], carpeta(i), n, W, H, k.get("d", 2.4), 30, lambda x: av("Blender está haciendo el rótulo", x))
+        r = dict(t=k["t"], d=k.get("d", 2.4), texto=k["texto"], color=k["color"], archivo=n + ".mov"); cambiar(i, lambda q: q["edicion"]["rotulos"].append(r))
+
+
+def uno():
+    """Siguiente trabajo de la cola. Un fallo se apunta en su proyecto y no para a los demás."""
+    que, i, k = cola.get()
+    try: hacer(que, i, k); vivo.pop(i, None)
+    except Exception as e:
+        traceback.print_exc(); vivo[i] = dict(error=str(e), que=que)
+        if que == "preparar":
+            try: cambiar(i, lambda p: p.update(estado="error", error=str(e)))
+            except Exception: pass
+
+
+def arrancar():
+    os.makedirs(DIR, exist_ok=True); os.makedirs(os.path.join(DATOS, "musica"), exist_ok=True)
+    for p in reversed(lista()):
+        if p["estado"] in ("cola", "preparando"): encolar("preparar", p["id"])      # se cerró a medias: continúa
+    def bucle():
+        while True: uno()
+    threading.Thread(target=bucle, daemon=True).start()
+
+
+def papelera(i):
+    if vivo.get(i, {}).get("fase"): raise RuntimeError("Está trabajando; espera a que termine.")
+    b = os.path.join(DATOS, "papelera"); os.makedirs(b, exist_ok=True); shutil.move(carpeta(i), os.path.join(b, f"{i}_{int(time.time())}")); vivo.pop(i, None)
+
+
+# ---------- para usarlo con Claude (o a mano) gastando muy poco texto ----------
+def guion(p):
+    """Frases numeradas: es lo único que Claude necesita leer."""
+    C = p["edicion"]["clips"]; r = []; dentro = lambda q: any(c["m"] == q["m"] and c["s"] <= (q["s"] + q["e"]) / 2 < c["e"] for c in C)
+    for n, f in enumerate(corte.frases(p["palabras"])):
+        k = [p["palabras"][i] for i in f]; r.append(f"{n}{'' if any(map(dentro, k)) else 'x'} {' '.join(q['w'] for q in k)}")
+    return "\n".join(r)
+
+
+def aplicar(p, plan):
+    """plan = {quitar:[n], poner:[n], destacar:{palabra:color}, lento:[n], corregir:{mal:bien}}"""
+    P, E = p["palabras"], p["edicion"]; F = corte.frases(P); C = E["clips"]
+    def trozo(n):
+        if not isinstance(n, int) or not 0 <= n < len(F): raise RuntimeError(f"No existe la frase {n}")
+        a, b = P[F[n][0]], P[F[n][-1]]; return a["m"], a["s"], b["e"]
+    for n in plan.get("quitar", []):
+        m, s, e = trozo(n); s -= .04; e += .04; N = []
+        for c in C:
+            if c["m"] != m or c["e"] <= s or c["s"] >= e: N.append(c); continue
+            if s - c["s"] > .12: N.append(dict(c, e=round(s, 3)))
+            if c["e"] - e > .12: N.append(dict(c, s=round(e, 3)))
+        C = N
+    for n in plan.get("poner", []):
+        m, s, e = trozo(n); s = max(0, s - .06); e = min(p["medios"][m]["dur"], e + .08); toca = [c for c in C if c["m"] == m and c["e"] >= s and c["s"] <= e]
+        if toca: s, e = min([s] + [c["s"] for c in toca]), max([e] + [c["e"] for c in toca])
+        k = next((j for j, c in enumerate(C) if c in toca or (c["m"], c["s"]) > (m, s)), len(C)); C = [c for c in C[:k] if c not in toca] + [dict(m=m, s=round(s, 3), e=round(e, 3), z="no")] + [c for c in C[k:] if c not in toca]
+    if not C: raise RuntimeError("Ese plan borra el vídeo entero.")
+    for n in plan.get("lento", []):
+        m, s, e = trozo(n)
+        for c in C:
+            if c["m"] == m and c["s"] <= (s + e) / 2 < c["e"]: c["z"] = "lento"
+    D = {corte.limpia(a): b for a, b in plan.get("destacar", {}).items()}; X = {corte.limpia(a): b for a, b in plan.get("corregir", {}).items()}
+    for q in P:
+        n = corte.limpia(q["w"])
+        if n in D: q["k"] = D[n] if D[n] in rotulos.COLORES else "amarillo"
+        if n in X: q["w"] = X[n] + (q["w"][-1] if q["w"][-1] in ",.?!" and X[n][-1:] not in ",.?!" else "")
+    E["clips"] = C; return p

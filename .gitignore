@@ -1,0 +1,11 @@
+datos/
+.venv/
+__pycache__/
+*.pyc
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.m4a
+.env

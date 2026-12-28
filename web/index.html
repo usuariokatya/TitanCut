@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TitanCut</title><link rel="icon" href="/marca/icono.png"><link rel="stylesheet" href="/web/app.css"></head>
+<body>
+<section id="inicio">
+  <header class="barra"><img src="/marca/logo.png" alt="TitanCut, by TitanKatya19" class="logo"><span class="hueco"></span>
+    <button data-d="apoyo">Apoyar</button><button class="rojo" id="bNuevo">Nuevo proyecto</button></header>
+  <main id="lista" aria-live="polite"></main>
+</section>
+
+<section id="editor" hidden>
+  <header class="barra"><button id="bVolver" aria-label="Volver a proyectos">← Proyectos</button><input id="nombre" aria-label="Nombre del proyecto" maxlength="80">
+    <span id="guardado" class="tenue"></span><span class="hueco"></span>
+    <button id="bDes" title="Deshacer (Ctrl+Z)">Deshacer</button><button id="bReh" title="Rehacer (Ctrl+Y)">Rehacer</button>
+    <button data-d="claude">Pulir con Claude</button><button class="rojo" data-d="exportar">Exportar</button></header>
+  <div id="medio">
+    <div id="texto"><div class="cab"><b>Texto</b><span class="tenue">Selecciona palabras para quitarlas del vídeo</span></div><div id="palabras"></div></div>
+    <div id="visor"><div id="marco"><canvas id="fondo" width="64" height="36"></canvas><div id="capas"></div><video id="rot" muted playsinline></video><canvas id="cSub"></canvas><img id="wm" alt=""></div>
+      <div id="mandos"><button id="bPlay" class="redondo" aria-label="Reproducir">▶</button><span id="reloj">0:00.0 / 0:00.0</span></div></div>
+    <aside id="ajustes"></aside>
+  </div>
+  <div id="herr"><button id="bPartir" title="S">Dividir</button><button id="bIni" title="Q">Cortar inicio</button><button id="bFin" title="W">Cortar final</button><button id="bBorrar" title="Supr">Borrar</button>
+    <button id="bIzq" title="Mover antes">◀ Mover</button><button id="bDer" title="Mover después">Mover ▶</button>
+    <label>Zoom del clip <select id="sZoom"><option value="no">Normal</option><option value="cerca">Cerca</option><option value="lento">Acercar lento</option></select></label>
+    <button id="bPlano" hidden>Otro plano</button><button data-d="rotulo">Rótulo 3D</button><span class="hueco"></span>
+    <label>Escala <input type="range" id="escala" min="0" max="100" value="20"></label></div>
+  <div id="linea"><canvas id="tl" tabindex="0" aria-label="Línea de tiempo"></canvas><div id="scroll"><div></div></div></div>
+</section>
+
+<dialog id="dNuevo"><form method="dialog"><h2>Nuevo proyecto</h2>
+  <label class="campo">Nombre<input id="nNombre" maxlength="80" placeholder="Si lo dejas vacío, uso el del archivo"></label>
+  <div class="dos" role="radiogroup"><label class="opc"><input type="radio" name="modo" value="camara" checked><b>Cámara o gameplay</b><span>El vídeo ya lleva tu voz</span></label>
+    <label class="opc"><input type="radio" name="modo" value="voz"><b>Voz en off</b><span>Tu voz por un lado y vídeos de fondo por otro</span></label></div>
+  <div class="campo" id="zA"></div><div class="campo" id="zF" hidden></div>
+  <div class="fila"><label>Formato <select id="nFormato"><option value="16:9">YouTube 16:9</option><option value="9:16">Vertical 9:16</option><option>1:1</option><option>4:5</option></select></label>
+    <label>Ritmo <select id="nRitmo"><option value="tranquilo">Tranquilo</option><option value="normal" selected>Normal</option><option value="apurado">Apurado</option></select></label></div>
+  <div class="checks" id="nOp"></div>
+  <label id="lSep" class="chk" hidden><input type="checkbox" id="nSep">Un proyecto por cada vídeo (para dejarlos editándose por la noche)</label>
+  <p class="error" id="nErr"></p><div class="pie"><button value="no">Cancelar</button><button class="rojo" id="nOk" value="si">Editar automáticamente</button></div></form></dialog>
+
+<dialog id="d_exportar"><form method="dialog"><h2>Exportar</h2><p id="xInfo"></p>
+  <label class="opc"><input type="radio" name="cal" value="0" checked><b>Rápida</b><span>Usa tu tarjeta gráfica. Muy buena calidad.</span></label>
+  <label class="opc"><input type="radio" name="cal" value="1"><b>Máxima</b><span>Usa el procesador. Tarda más y afina los detalles.</span></label>
+  <div class="pie"><button value="no">Cancelar</button><button class="rojo" id="xOk" value="si">Exportar vídeo</button></div></form></dialog>
+
+<dialog id="d_rotulo"><form method="dialog"><h2>Rótulo 3D</h2><p class="tenue">Aparece donde está el cursor. Lo hace Blender y tarda alrededor de un minuto.</p>
+  <label class="campo">Texto<input id="rTexto" maxlength="60" placeholder="Error|común"></label><p class="tenue">Usa | para saltar de línea. La última línea lleva el color.</p>
+  <div class="colores" id="rColor"></div><div class="pie"><button value="no">Cancelar</button><button class="rojo" id="rOk" value="si">Crear rótulo</button></div></form></dialog>
+
+<dialog id="d_claude" class="ancho"><form method="dialog"><h2>Pulir con Claude</h2><p>Es opcional. Claude solo lee el texto, nunca el vídeo, así que gasta muy poco.</p>
+  <ol><li>Copia el encargo y pégaselo a Claude. <button type="button" id="cCopiar">Copiar encargo</button> <span class="tenue" id="cTam"></span></li>
+  <li>Pega aquí su respuesta.<textarea id="cResp" rows="7" placeholder='{"quitar":[3], "destacar":{"gratis":"verde"}}'></textarea></li></ol>
+  <p class="error" id="cErr"></p><div class="pie"><button value="no">Cerrar</button><button type="button" class="rojo" id="cOk">Aplicar cambios</button></div></form></dialog>
+
+<dialog id="d_apoyo"><form method="dialog"><h2>TitanCut es gratis</h2><p>Lo hace TitanKatya19. Si te sirve y quieres ayudar a mejorarlo, escríbeme por privado o pásate por un directo.</p>
+  <div class="redes" id="redes"></div><div class="pie"><button value="no">Cerrar</button></div></form></dialog>
+<div id="aviso" role="status"></div>
+<script src="/web/app.js"></script></body></html>
