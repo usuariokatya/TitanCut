@@ -35,7 +35,7 @@ section{height:100vh;display:flex;flex-direction:column}.logo{height:42px}
 #ajustes details{border-bottom:1px solid var(--n3);padding:9px 0}#ajustes summary{font-weight:600;cursor:pointer}#ajustes .aj{display:grid;gap:10px;padding:10px 0 4px}
 #ajustes label{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--ten)}#ajustes input[type=range]{width:130px}#ajustes select{max-width:150px}
 #ajustes .ruta{font-size:12px;color:var(--ten);overflow-wrap:anywhere}
-#herr{display:flex;align-items:center;gap:6px;padding:7px 12px;background:var(--n1);border-top:1px solid var(--n3);overflow-x:auto;flex-shrink:0}#herr label{display:flex;gap:7px;align-items:center;color:var(--ten);white-space:nowrap}
+#herr{display:flex;align-items:center;gap:6px;padding:7px 12px;background:var(--n1);border-top:1px solid var(--n3);overflow-x:auto;flex-shrink:0}#herr>*{flex-shrink:0}#herr .hueco{flex-shrink:1}#herr label{display:flex;gap:7px;align-items:center;color:var(--ten);white-space:nowrap}
 #linea{height:186px;background:var(--n0);position:relative;flex-shrink:0}#tl{width:100%;height:170px;display:block;outline-offset:-2px}#scroll{overflow-x:auto;overflow-y:hidden;height:16px}#scroll div{height:1px}
 dialog{background:var(--n1);color:var(--txt);border:1px solid var(--n4);border-top:4px solid var(--rojo);border-radius:8px;padding:22px 24px;width:min(560px,94vw);max-height:92vh}dialog.ancho{width:min(680px,94vw)}dialog::backdrop{background:#000b}
 dialog h2{font:italic 28px/1 var(--d);margin:0 0 14px;letter-spacing:.4px}dialog p{margin:8px 0}

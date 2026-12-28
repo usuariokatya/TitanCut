@@ -11,7 +11,7 @@
   python app.py version ID 9:16 [--desde 12] [--largo 60]     el mismo montaje en otro formato
   python app.py exportar ID [--maxima]
 """
-import argparse, hmac, json, mimetypes, os, re, secrets, socket, subprocess, sys, threading, time, traceback, webbrowser
+import argparse, hmac, json, mimetypes, os, re, secrets, socket, socketserver, subprocess, sys, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from motor import analisis, corte, medios, proyectos as pr, rotulos
@@ -194,6 +194,8 @@ class Web(BaseHTTPRequestHandler):
 class Servidor(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"; daemon_threads = True      # en Mac, sin esto no deja reabrir hasta pasados un par de minutos
     def handle_error(s, *a): pass
+    def server_bind(s):      # el de Python busca el nombre del equipo en la red: en Mac eso pide un permiso que no hace falta
+        socketserver.TCPServer.server_bind(s); s.server_name, s.server_port = s.server_address[:2]
 
 
 def abierto():
